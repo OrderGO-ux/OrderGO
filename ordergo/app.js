@@ -169,6 +169,13 @@ async function lookupAndOpenTrackingDrawer(orderId) {
     // 1. Shipment Overview
     document.getElementById('drawer-order-id').textContent = s.id;
     document.getElementById('drawer-placed-date').textContent = `Shipped Date: ${s.placed_date}`;
+    const distEl = document.getElementById('drawer-distance-badge');
+    if (distEl && s.distance_km) {
+      distEl.style.display = 'block';
+      distEl.textContent = `Route Distance: ${Number(s.distance_km).toLocaleString()} km (${Number(s.distance_miles || Math.round(s.distance_km * 0.621371)).toLocaleString()} mi)`;
+    } else if (distEl) {
+      distEl.style.display = 'none';
+    }
     const badge = document.getElementById('drawer-status-badge');
     badge.textContent = s.status;
     badge.className = `status-badge ${getBadgeClass(s.status)}`;
@@ -291,7 +298,11 @@ function updateUIForSession() {
       document.getElementById('acct-avatar-photo').src = currentUser.avatar_url;
       document.getElementById('acct-avatar-photo').style.display = 'block';
       document.getElementById('acct-avatar-lg').style.display = 'none';
-      document.getElementById('onboard-avatar-preview').src = currentUser.avatar_url;
+      const obPlaceholder = document.getElementById('onboard-avatar-placeholder');
+      if (obPlaceholder) obPlaceholder.style.display = 'none';
+      const obPrev = document.getElementById('onboard-avatar-preview');
+      obPrev.src = currentUser.avatar_url;
+      obPrev.style.display = 'block';
     } else {
       document.getElementById('user-avatar-initial').textContent = first[0].toUpperCase();
       document.getElementById('acct-avatar-lg').textContent = first[0].toUpperCase();
@@ -618,7 +629,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const file = e.target.files?.[0];
     if (!file) return;
     pendingAvatarDataUrl = await compressImageToDataUrl(file, 256, 0.82);
-    document.getElementById('onboard-avatar-preview').src = pendingAvatarDataUrl;
+    const placeholder = document.getElementById('onboard-avatar-placeholder');
+    if (placeholder) placeholder.style.display = 'none';
+    const prev = document.getElementById('onboard-avatar-preview');
+    prev.src = pendingAvatarDataUrl;
+    prev.style.display = 'block';
   });
 
   const finishOnboarding = async savePhoto => {

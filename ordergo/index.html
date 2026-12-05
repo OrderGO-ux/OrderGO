@@ -451,7 +451,8 @@
         <div>
           <small style="color:var(--orange);font-weight:800;font-size:10.5px;text-transform:uppercase;">Shipment Overview</small>
           <div id="drawer-order-id" style="font-size:1.25rem;font-weight:800;">ORD-...</div>
-          <small id="drawer-placed-date" style="color:var(--text-muted);font-size:11.5px;">Shipped Date: —</small>
+          <small id="drawer-placed-date" style="color:var(--text-muted);font-size:11.5px;display:block;">Shipped Date: —</small>
+          <small id="drawer-distance-badge" style="color:var(--orange);font-weight:700;font-size:11.5px;display:none;"></small>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <span id="drawer-status-badge" class="status-badge status-badge--transit">—</span>
@@ -662,7 +663,12 @@
         </p>
 
         <div class="onboard-avatar-ring">
-          <img id="onboard-avatar-preview" src="assets/courier-parcel.png" alt="Profile Preview" class="onboard-avatar-img" />
+          <div id="onboard-avatar-placeholder" class="onboard-avatar-img" style="display:grid;place-items:center;color:var(--orange);">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+            </svg>
+          </div>
+          <img id="onboard-avatar-preview" src="" alt="Profile Preview" class="onboard-avatar-img" style="display:none;" />
         </div>
 
         <form id="onboarding-form" class="form-stack">

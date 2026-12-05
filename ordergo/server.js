@@ -14,6 +14,12 @@ const JWT_SECRET = process.env.JWT_SECRET || 'ordergo-dev-secret-change-in-railw
 const ADMIN_ACCESS_KEY = process.env.ADMIN_ACCESS_KEY || 'OrderGO-Admin-2026';
 
 app.use(cors());
+app.use((_req, res, next) => {
+  res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
+});
 app.use(express.json({ limit: '8mb' }));
 app.use(express.static(path.join(__dirname)));
 
@@ -223,15 +229,46 @@ function requireAdmin(req, res, next) {
    GEO & REALISTIC ROUTE TRACING (Nominatim + OSRM / Great-Circle)
    ========================================================= */
 async function geocodeAddress(query) {
-  const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
-  const resp = await fetch(url, { headers: { 'User-Agent': 'OrderGO-Express/1.0 (dispatch@ordergo.express)' } });
-  const rows = await resp.json();
-  if (!Array.isArray(rows) || !rows.length) return null;
-  return {
-    lat: parseFloat(rows[0].lat),
-    lng: parseFloat(rows[0].lon),
-    displayName: rows[0].display_name
-  };
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
+    const resp = await fetch(url, { headers: { 'User-Agent': 'OrderGO-Express/1.0 (dispatch@ordergo.express)' } });
+    const rows = await resp.json();
+    if (!Array.isArray(rows) || !rows.length) return null;
+    return {
+      lat: parseFloat(rows[0].lat),
+      lng: parseFloat(rows[0].lon),
+      displayName: rows[0].display_name
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function geocodeAddressSmart(street, city, country) {
+  const clean = s => (s || '').replace(/\.+$/g, '').trim();
+  const candidates = [
+    [clean(street), clean(city), clean(country)].filter(Boolean).join(', '),
+    clean(street),
+    [clean(city), clean(country)].filter(Boolean).join(', '),
+    clean(country)
+  ].filter(Boolean);
+
+  for (const q of [...new Set(candidates)]) {
+    const hit = await geocodeAddress(q);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function calcDistanceKm(p1, p2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(p2[0] - p1[0]);
+  const dLng = toRad(p2[1] - p1[1]);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(p1[0])) * Math.cos(toRad(p2[0])) * Math.sin(dLng / 2) ** 2;
+  return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
 function buildAirArc(p1, p2, steps = 40) {
@@ -256,12 +293,20 @@ async function traceRealisticRoute(origin, checkpoint, dest) {
     const r = await fetch(url);
     const data = await r.json();
     if (data?.code === 'Ok' && data.routes?.[0]?.geometry?.coordinates?.length) {
-      return data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+      return {
+        coords: data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]),
+        distanceKm: Math.round((data.routes[0].distance || 0) / 1000) || calcDistanceKm(origin, dest),
+        mode: 'Road Route'
+      };
     }
   } catch {
     // Fallback to air express corridor arc for ocean/intercontinental routes
   }
-  return [...buildAirArc(origin, checkpoint, 24), ...buildAirArc(checkpoint, dest, 24).slice(1)];
+  return {
+    coords: [...buildAirArc(origin, checkpoint, 24), ...buildAirArc(checkpoint, dest, 24).slice(1)],
+    distanceKm: calcDistanceKm(origin, dest),
+    mode: 'Air Express Corridor'
+  };
 }
 
 app.get('/api/geo/geocode', async (req, res) => {
@@ -271,6 +316,33 @@ app.get('/api/geo/geocode', async (req, res) => {
     const result = await geocodeAddress(q);
     if (!result) return res.status(404).json({ error: 'Address not found on OpenStreetMap' });
     return res.json(result);
+  } catch (err) {
+    return res.status(500).json({ error: String(err) });
+  }
+});
+
+app.post('/api/geo/preview-route', async (req, res) => {
+  try {
+    const { from_address, from_city, from_country, to_address, to_city, to_country, current_address, current_city, current_country } = req.body;
+    const originGeo = await geocodeAddressSmart(from_address, from_city, from_country);
+    const destGeo = await geocodeAddressSmart(to_address, to_city, to_country);
+    if (!originGeo || !destGeo) {
+      return res.status(400).json({ error: 'Could not locate Origin or Destination on map.' });
+    }
+    const currentGeo = current_address || current_city ? await geocodeAddressSmart(current_address, current_city, current_country) : originGeo;
+    const originPt = [originGeo.lat, originGeo.lng];
+    const currentPt = currentGeo ? [currentGeo.lat, currentGeo.lng] : originPt;
+    const destPt = [destGeo.lat, destGeo.lng];
+    const traced = await traceRealisticRoute(originPt, currentPt, destPt);
+    return res.json({
+      originPt,
+      currentPt,
+      destPt,
+      route_coords: traced.coords,
+      distance_km: traced.distanceKm,
+      distance_miles: Math.round(traced.distanceKm * 0.621371),
+      route_mode: traced.mode
+    });
   } catch (err) {
     return res.status(500).json({ error: String(err) });
   }
@@ -541,22 +613,32 @@ app.put('/api/profile/onboarding', requireAuth, async (req, res) => {
 app.get('/api/shipments/:id', async (req, res) => {
   try {
     const id = req.params.id.trim().toUpperCase();
+    let shipment = null;
+    let events = [];
+
     if (hasSupabase) {
-      const { data: shipment } = await supabase.from('shipments').select('*').eq('id', id).maybeSingle();
-      if (!shipment) return res.status(404).json({ error: `No shipment found for ${id}` });
-      const { data: events } = await supabase
-        .from('shipment_events')
-        .select('*')
-        .eq('shipment_id', id)
-        .order('created_at', { ascending: false });
-      return res.json({ shipment, events: events || [] });
+      const { data: s } = await supabase.from('shipments').select('*').eq('id', id).maybeSingle();
+      shipment = s;
+      if (shipment) {
+        const { data: ev } = await supabase
+          .from('shipment_events')
+          .select('*')
+          .eq('shipment_id', id)
+          .order('created_at', { ascending: false });
+        events = ev || [];
+      }
+    } else {
+      const db = readLocalDB();
+      shipment = db.shipments.find(s => s.id === id);
+      events = db.shipment_events.filter(e => e.shipment_id === id);
     }
 
-    const db = readLocalDB();
-    const shipment = db.shipments.find(s => s.id === id);
     if (!shipment) return res.status(404).json({ error: `No shipment found for ${id}` });
-    const events = db.shipment_events.filter(e => e.shipment_id === id);
-    return res.json({ shipment, events });
+    const distance_km = calcDistanceKm([shipment.origin_lat, shipment.origin_lng], [shipment.dest_lat, shipment.dest_lng]);
+    return res.json({
+      shipment: { ...shipment, distance_km, distance_miles: Math.round(distance_km * 0.621371) },
+      events
+    });
   } catch (err) {
     return res.status(500).json({ error: String(err) });
   }
@@ -613,22 +695,22 @@ app.post('/api/admin/shipments', requireAdmin, async (req, res) => {
     const stepIndex = Math.max(0, MILESTONES.findIndex(m => m.status === b.status));
     const status = MILESTONES[stepIndex].status;
 
-    const originGeo = b.originCoords || (await geocodeAddress(`${b.from_address}, ${b.from_city}, ${b.from_country}`));
-    const destGeo = b.destCoords || (await geocodeAddress(`${b.to_address}, ${b.to_city}, ${b.to_country}`));
+    const originGeo = b.originCoords || (await geocodeAddressSmart(b.from_address, b.from_city, b.from_country));
+    const destGeo = b.destCoords || (await geocodeAddressSmart(b.to_address, b.to_city, b.to_country));
     const currentGeo =
       b.currentCoords ||
-      (b.current_address
-        ? await geocodeAddress(`${b.current_address}, ${b.current_city}, ${b.current_country}`)
+      (b.current_address || b.current_city
+        ? await geocodeAddressSmart(b.current_address, b.current_city, b.current_country)
         : originGeo);
 
     if (!originGeo || !destGeo) {
-      return res.status(400).json({ error: 'Could not verify Origin or Destination address on OpenStreetMap. Check address spelling.' });
+      return res.status(400).json({ error: 'Could not locate Origin or Destination on map. Please verify Country & City.' });
     }
 
     const originPt = [originGeo.lat, originGeo.lng];
-    const currentPt = [currentGeo.lat, currentGeo.lng];
+    const currentPt = currentGeo ? [currentGeo.lat, currentGeo.lng] : originPt;
     const destPt = [destGeo.lat, destGeo.lng];
-    const routeCoords = await traceRealisticRoute(originPt, currentPt, destPt);
+    const traced = await traceRealisticRoute(originPt, currentPt, destPt);
 
     const shipment = {
       id,
@@ -659,7 +741,7 @@ app.post('/api/admin/shipments', requireAdmin, async (req, res) => {
       current_lng: currentPt[1],
       dest_lat: destPt[0],
       dest_lng: destPt[1],
-      route_coords: routeCoords
+      route_coords: traced.coords
     };
 
     const firstEvent = {
@@ -681,15 +763,28 @@ app.post('/api/admin/shipments', requireAdmin, async (req, res) => {
       writeLocalDB(db);
     }
 
+    let emailSent = false;
     if (shipment.owner_email) {
-      await sendEmail({
-        to: shipment.owner_email,
-        subject: `OrderGO Tracking Created: ${shipment.id}`,
-        html: `<p>Your shipment <strong>${shipment.id}</strong> (${shipment.status}) from ${shipment.from_city} to ${shipment.to_city} is now registered. Estimated delivery: ${shipment.estimated_date}.</p>`
-      });
+      try {
+        emailSent = await sendEmail({
+          to: shipment.owner_email,
+          subject: `OrderGO Tracking Created: ${shipment.id}`,
+          html: buildBrandedEmailHtml({
+            badge: 'SHIPMENT REGISTERED',
+            title: `Tracking Ready: ${shipment.id}`,
+            bodyHtml: `<p style="color:#e2e8f0;">Your shipment <strong>${shipment.id}</strong> (${shipment.status}) from <strong>${shipment.from_city}, ${shipment.from_country}</strong> to <strong>${shipment.to_city}, ${shipment.to_country}</strong> is now active. Distance: ~${traced.distanceKm} km. Estimated delivery: ${shipment.estimated_date}.</p>`
+          })
+        });
+      } catch (mailErr) {
+        console.warn('Create shipment email skipped:', mailErr.message);
+      }
     }
 
-    return res.json({ ok: true, shipment });
+    return res.json({
+      ok: true,
+      emailSent,
+      shipment: { ...shipment, distance_km: traced.distanceKm, distance_miles: Math.round(traced.distanceKm * 0.621371), route_mode: traced.mode }
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message || String(err) });
   }
@@ -715,13 +810,15 @@ app.put('/api/admin/shipments/:id', requireAdmin, async (req, res) => {
 
     let currentPt = [existing.current_lat, existing.current_lng];
     if (b.current_address || b.current_city || b.current_country) {
-      const geo = await geocodeAddress(
-        `${b.current_address || existing.current_address}, ${b.current_city || existing.current_city}, ${b.current_country || existing.current_country}`
+      const geo = await geocodeAddressSmart(
+        b.current_address || existing.current_address,
+        b.current_city || existing.current_city,
+        b.current_country || existing.current_country
       );
       if (geo) currentPt = [geo.lat, geo.lng];
     }
 
-    const routeCoords = await traceRealisticRoute(
+    const traced = await traceRealisticRoute(
       [existing.origin_lat, existing.origin_lng],
       currentPt,
       [existing.dest_lat, existing.dest_lng]
@@ -740,7 +837,7 @@ app.put('/api/admin/shipments/:id', requireAdmin, async (req, res) => {
       partner_phone: b.partner_phone || existing.partner_phone,
       partner_avatar: b.partner_avatar || existing.partner_avatar,
       issue_note: b.issue_note !== undefined ? b.issue_note : existing.issue_note,
-      route_coords: routeCoords,
+      route_coords: traced.coords,
       updated_at: new Date().toISOString()
     };
 
@@ -762,21 +859,33 @@ app.put('/api/admin/shipments/:id', requireAdmin, async (req, res) => {
       writeLocalDB(db);
     }
 
+    let emailSent = false;
     if (existing.owner_email && (b.notify_email || b.issue_note)) {
-      await sendEmail({
-        to: existing.owner_email,
-        subject: b.issue_note ? `Shipment Alert (${id}): Action / Update` : `OrderGO Update: ${id} is ${newStatus}`,
-        html: `
-          <h3>OrderGO Shipment Update — ${id}</h3>
-          <p><strong>Status:</strong> ${newStatus}</p>
-          <p><strong>Location:</strong> ${eventRow.location}</p>
-          ${patch.issue_note ? `<p style="color:#dc2626;"><strong>Notice:</strong> ${patch.issue_note}</p>` : ''}
-          <p>${eventRow.note}</p>
-        `
-      });
+      try {
+        emailSent = await sendEmail({
+          to: existing.owner_email,
+          subject: b.issue_note ? `Shipment Alert (${id}): Action / Update` : `OrderGO Update: ${id} is ${newStatus}`,
+          html: buildBrandedEmailHtml({
+            badge: b.issue_note ? 'SHIPMENT ALERT' : 'TRACKING UPDATE',
+            title: `${id} • ${newStatus}`,
+            bodyHtml: `
+              <p style="color:#e2e8f0;"><strong>Current Location:</strong> ${eventRow.location}</p>
+              ${patch.issue_note ? `<p style="color:#fca5a5;"><strong>Notice:</strong> ${patch.issue_note}</p>` : ''}
+              <p style="color:#cbd5e1;">${eventRow.note}</p>
+            `
+          })
+        });
+      } catch (mailErr) {
+        console.warn('Update shipment email skipped:', mailErr.message);
+      }
     }
 
-    return res.json({ ok: true, shipment: { ...existing, ...patch }, event: eventRow });
+    return res.json({
+      ok: true,
+      emailSent,
+      shipment: { ...existing, ...patch, distance_km: traced.distanceKm, distance_miles: Math.round(traced.distanceKm * 0.621371) },
+      event: eventRow
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message || String(err) });
   }
