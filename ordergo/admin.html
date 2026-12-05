@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OrderGO Dispatch — Admin &amp; Agent Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .admin-wrap { padding: 92px 0 60px; }
+    .admin-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+    @media (min-width: 960px) { .admin-grid { grid-template-columns: 1.05fr 1.15fr; } }
+    .admin-card { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 24px; padding: 20px; box-shadow: var(--shadow-lg); }
+    .country-select-row { display: flex; align-items: center; gap: 8px; }
+    .flag-preview { width: 28px; height: 20px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border-subtle); flex-shrink: 0; }
+    .agent-upload-row { display: flex; align-items: center; gap: 12px; }
+    .agent-preview-img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; border: 2px solid var(--orange); background: var(--bg-card-inner); }
+    .admin-map-box { height: 340px; border-radius: 18px; overflow: hidden; border: 1px solid var(--border-subtle); margin-top: 12px; }
+    #admin-map { width: 100%; height: 100%; }
+    .milestone-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .milestone-btn { padding: 7px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--bg-card-inner); border: 1px solid var(--border-subtle); }
+    .milestone-btn.active { background: var(--orange); color: #fff; border-color: var(--orange); }
+  </style>
+</head>
+<body>
+  <div id="toast-banner" class="toast-banner"></div>
+
+  <header class="site-header">
+    <div class="glass-surface header-glass" data-radius="999" data-blur="12" data-distortion="-120">
+      <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+      <span class="glass-surface__sheen" aria-hidden="true"></span>
+      <span class="glass-surface__rim" aria-hidden="true"></span>
+      <div class="glass-surface__content">
+        <a href="/" class="brand-link">
+          <img src="assets/logo-ordergo.png" alt="OrderGO" class="brand-logo-img" />
+        </a>
+        <div class="header-actions">
+          <span style="font-size:12px;font-weight:700;color:var(--orange);">Agent Portal</span>
+          <a href="/" class="btn-glass-login">Public Site</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container admin-wrap">
+    <!-- Admin Key Gate -->
+    <section id="admin-gate-card" class="admin-card" style="max-width:440px;margin:40px auto;">
+      <h2 style="font-size:1.3rem;font-weight:800;margin-bottom:6px;">OrderGO Admin / Agent Sign In</h2>
+      <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:14px;">
+        Enter your Railway <code>ADMIN_ACCESS_KEY</code> to create tracking numbers, upload courier photos, and control live shipment progress.
+      </p>
+      <form id="admin-login-form" class="form-stack">
+        <div class="form-field">
+          <label for="admin-key-input">Admin Access Key</label>
+          <input id="admin-key-input" type="password" required placeholder="Enter ADMIN_ACCESS_KEY" />
+        </div>
+        <button type="submit" class="btn-primary-full">Unlock Dispatch Console</button>
+      </form>
+    </section>
+
+    <!-- Admin Workspace -->
+    <section id="admin-workspace" style="display:none;">
+      <div class="admin-grid">
+        <!-- Left Column: Create / Generate Shipment -->
+        <div class="admin-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+            <h2 style="font-size:1.2rem;font-weight:800;">+ Create &amp; Generate Tracking #</h2>
+            <button id="btn-admin-new-id" type="button" class="btn-glass-login">New ID</button>
+          </div>
+
+          <form id="admin-create-form" class="form-stack">
+            <div class="card-grid-2" style="margin-bottom:0;">
+              <div class="form-field">
+                <label>Tracking Number</label>
+                <input id="c-id" type="text" required style="font-weight:800;" />
+              </div>
+              <div class="form-field">
+                <label>Customer Email (Alerts)</label>
+                <input id="c-owner-email" type="email" placeholder="customer@gmail.com" />
+              </div>
+            </div>
+
+            <!-- Origin Country + Flag + City + Address -->
+            <div style="padding:12px;border-radius:14px;background:var(--bg-card-inner);border:1px solid var(--border-subtle);" class="form-stack">
+              <strong style="font-size:12.5px;color:var(--orange);">Origin Sender Address</strong>
+              <div class="card-grid-2" style="margin-bottom:0;">
+                <div class="form-field">
+                  <label>Country</label>
+                  <div class="country-select-row">
+                    <img id="c-from-flag" class="flag-preview" alt="" />
+                    <select id="c-from-country" style="flex:1;"></select>
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label>City</label>
+                  <select id="c-from-city"></select>
+                </div>
+              </div>
+              <div class="form-field">
+                <label>Street / Warehouse Address</label>
+                <input id="c-from-addr" type="text" required placeholder="123 Industrial Park, Los Angeles, CA" />
+              </div>
+            </div>
+
+            <!-- Destination Country + Flag + City + Address -->
+            <div style="padding:12px;border-radius:14px;background:var(--bg-card-inner);border:1px solid var(--border-subtle);" class="form-stack">
+              <strong style="font-size:12.5px;color:var(--orange);">Destination Recipient Address</strong>
+              <div class="card-grid-2" style="margin-bottom:0;">
+                <div class="form-field">
+                  <label>Country</label>
+                  <div class="country-select-row">
+                    <img id="c-to-flag" class="flag-preview" alt="" />
+                    <select id="c-to-country" style="flex:1;"></select>
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label>City</label>
+                  <select id="c-to-city"></select>
+                </div>
+              </div>
+              <div class="form-field">
+                <label>Street / Hub Address</label>
+                <input id="c-to-addr" type="text" required placeholder="101 Commerce Drive, Dallas, TX" />
+              </div>
+            </div>
+
+            <!-- Shipment Details (7th Dashboard Section) -->
+            <div class="card-grid-2" style="margin-bottom:0;">
+              <div class="form-field">
+                <label>Weight</label>
+                <input id="c-weight" type="text" value="4.8 kg" />
+              </div>
+              <div class="form-field">
+                <label>Dimensions</label>
+                <input id="c-dimensions" type="text" value="42 x 30 x 22 cm" />
+              </div>
+            </div>
+            <div class="card-grid-2" style="margin-bottom:0;">
+              <div class="form-field">
+                <label>Service Type</label>
+                <select id="c-service">
+                  <option>OrderGO Air Express</option>
+                  <option>OrderGO Ground Priority</option>
+                  <option>OrderGO Ocean Freight</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label>Estimated Delivery Date</label>
+                <input id="c-est-date" type="date" required />
+              </div>
+            </div>
+
+            <!-- Delivery Agent Image Upload & Details -->
+            <div style="padding:12px;border-radius:14px;background:var(--bg-card-inner);border:1px solid var(--border-subtle);" class="form-stack">
+              <strong style="font-size:12.5px;">Delivery Agent Information</strong>
+              <div class="agent-upload-row">
+                <img id="c-agent-preview" src="assets/courier-parcel.png" class="agent-preview-img" alt="Courier" />
+                <div class="form-field" style="flex:1;">
+                  <label for="c-agent-file">Upload Delivery Man Image</label>
+                  <input id="c-agent-file" type="file" accept="image/*" />
+                </div>
+              </div>
+              <div class="card-grid-2" style="margin-bottom:0;">
+                <div class="form-field">
+                  <label>Agent Name</label>
+                  <input id="c-agent-name" type="text" value="Michael Johnson" />
+                </div>
+                <div class="form-field">
+                  <label>Agent Phone</label>
+                  <input id="c-agent-phone" type="text" value="+1 (800) 555-0194" />
+                </div>
+              </div>
+            </div>
+
+            <button type="submit" class="btn-primary-full">Generate Tracking &amp; Trace Route</button>
+          </form>
+        </div>
+
+        <!-- Right Column: Live Progress Editor + Real Map Preview -->
+        <div class="admin-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+            <h2 style="font-size:1.2rem;font-weight:800;">Live Progress &amp; Route Editor</h2>
+            <button id="btn-refresh-list" type="button" class="btn-glass-login">Refresh</button>
+          </div>
+
+          <div class="form-field" style="margin-bottom:12px;">
+            <label for="e-select-order">Select Shipment to Control</label>
+            <select id="e-select-order"></select>
+          </div>
+
+          <form id="admin-edit-form" class="form-stack">
+            <div class="form-field">
+              <label>5-Stage Shipment Progress</label>
+              <div id="e-milestone-pills" class="milestone-pills">
+                <button type="button" class="milestone-btn" data-status="Label Created">1. Label Created</button>
+                <button type="button" class="milestone-btn" data-status="Shipment Received">2. Shipment Received</button>
+                <button type="button" class="milestone-btn" data-status="In Transit">3. In Transit</button>
+                <button type="button" class="milestone-btn" data-status="Out for Delivery">4. Out for Delivery</button>
+                <button type="button" class="milestone-btn" data-status="Delivered">5. Delivered</button>
+              </div>
+            </div>
+
+            <div class="card-grid-2" style="margin-bottom:0;">
+              <div class="form-field">
+                <label>Current Checkpoint Country</label>
+                <div class="country-select-row">
+                  <img id="e-cur-flag" class="flag-preview" alt="" />
+                  <select id="e-cur-country" style="flex:1;"></select>
+                </div>
+              </div>
+              <div class="form-field">
+                <label>Current Checkpoint City</label>
+                <select id="e-cur-city"></select>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label>Current Hub / Checkpoint Address (Traces on Map)</label>
+              <input id="e-cur-addr" type="text" placeholder="Current street, airport or sorting hub" />
+            </div>
+
+            <div class="card-grid-2" style="margin-bottom:0;">
+              <div class="form-field">
+                <label>Scan Note</label>
+                <input id="e-scan-note" type="text" placeholder="Arrived at regional sorting hub" />
+              </div>
+              <div class="form-field">
+                <label>Issue / Delay Notice (Optional)</label>
+                <input id="e-issue-note" type="text" placeholder="e.g. Customs clearance review" />
+              </div>
+            </div>
+
+            <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;">
+              <input id="e-notify-email" type="checkbox" checked />
+              Send Email Notification to Customer via ordergointernationalexpress@gmail.com
+            </label>
+
+            <button type="submit" class="btn-primary-full">Save Progress &amp; Update Map</button>
+          </form>
+
+          <div class="admin-map-box">
+            <div id="admin-map"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="countries-helper.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
