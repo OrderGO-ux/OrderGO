@@ -133,14 +133,10 @@ function ensureMap() {
   updateMapTiles(resolveEffectiveTheme(themeMode));
 }
 
-function updateMapTiles(resolved) {
+function updateMapTiles() {
   if (!mapInstance || typeof L === 'undefined') return;
   if (mapTileLayer) mapInstance.removeLayer(mapTileLayer);
-  const url =
-    resolved === 'light'
-      ? 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
-      : 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
-  mapTileLayer = L.tileLayer(url, { maxZoom: 18 }).addTo(mapInstance);
+  mapTileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(mapInstance);
 }
 
 function getBadgeClass(status) {

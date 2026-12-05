@@ -16,7 +16,7 @@ function showAdminToast(msg) {
 function initAdminMap() {
   if (adminMap || typeof L === 'undefined') return;
   adminMap = L.map('admin-map', { zoomControl: true, attributionControl: false }).setView([36, -96], 3);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { maxZoom: 18 }).addTo(adminMap);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(adminMap);
   adminRouteLayer = L.layerGroup().addTo(adminMap);
 }
 

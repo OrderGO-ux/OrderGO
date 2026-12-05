@@ -53,6 +53,9 @@ function createMailer() {
   if (!rawPass) return null;
   return nodemailer.createTransport({
     service: 'gmail',
+    connectionTimeout: 7000,
+    greetingTimeout: 7000,
+    socketTimeout: 9000,
     auth: {
       user: process.env.GMAIL_USER || 'ordergointernationalexpress@gmail.com',
       pass: rawPass
@@ -112,10 +115,54 @@ function buildVerificationEmailHtml(fullName, code) {
   });
 }
 
+function resolvePublicHtmlImages(html) {
+  let base = (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/$/, '');
+  if (base && !/^https?:\/\//i.test(base)) base = `https://${base}`;
+  return base ? html.replace(/src="cid:ordergo-logo"/g, `src="${base}/assets/logo-ordergo.png"`) : html;
+}
+
 async function sendEmail({ to, subject, html, replyTo }) {
+  // 1) HTTPS Google Apps Script Relay (Never blocked on Railway Free/Trial)
+  if (process.env.GMAIL_WEBHOOK_URL) {
+    const resp = await fetch(process.env.GMAIL_WEBHOOK_URL.trim(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        to,
+        subject,
+        html: resolvePublicHtmlImages(html),
+        replyTo: replyTo || process.env.SUPPORT_EMAIL || 'customersupportordergo@gmail.com',
+        secret: process.env.JWT_SECRET || ''
+      })
+    });
+    if (!resp.ok) throw new Error(`Gmail HTTPS relay returned ${resp.status}`);
+    return true;
+  }
+
+  // 2) HTTPS Resend API (Alternative HTTPS mail provider)
+  if (process.env.RESEND_API_KEY) {
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY.trim()}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: process.env.RESEND_FROM || 'OrderGO <onboarding@resend.dev>',
+        to: [to],
+        subject,
+        html: resolvePublicHtmlImages(html),
+        reply_to: replyTo || process.env.SUPPORT_EMAIL || 'customersupportordergo@gmail.com'
+      })
+    });
+    if (!resp.ok) throw new Error(`Resend API error ${resp.status}`);
+    return true;
+  }
+
+  // 3) Direct Nodemailer SMTP (works on Railway Pro / non-blocked plans, 7s timeout)
   const transporter = createMailer();
   if (!transporter) {
-    console.warn(`[MAIL SKIPPED — GMAIL_APP_PASSWORD not set] To: ${to} | Subject: ${subject}`);
+    console.warn(`[MAIL SKIPPED — No mail transport set] To: ${to} | Subject: ${subject}`);
     return false;
   }
   const logoPath = path.join(__dirname, 'assets', 'logo-ordergo.png');
@@ -250,46 +297,74 @@ app.post('/api/auth/signup', async (req, res) => {
     const code = generateVerifyCode();
 
     if (hasSupabase) {
-      const { data: existing } = await supabase.from('profiles').select('id').eq('email', cleanEmail).maybeSingle();
-      if (existing) return res.status(409).json({ error: 'An account with this email already exists' });
-
-      const { error: insErr } = await supabase.from('profiles').insert({
-        full_name: fullName,
-        email: cleanEmail,
-        password_hash: passwordHash,
-        country: country || 'United States',
-        city: city || 'Los Angeles',
-        verified: false
-      });
-      if (insErr) throw insErr;
+      const { data: existing } = await supabase.from('profiles').select('id, verified').eq('email', cleanEmail).maybeSingle();
+      if (existing && existing.verified) {
+        return res.status(409).json({ error: 'An account with this email already exists' });
+      }
+      if (existing && !existing.verified) {
+        await supabase
+          .from('profiles')
+          .update({
+            full_name: fullName,
+            password_hash: passwordHash,
+            country: country || 'United States',
+            city: city || 'Los Angeles'
+          })
+          .eq('id', existing.id);
+      } else {
+        const { error: insErr } = await supabase.from('profiles').insert({
+          full_name: fullName,
+          email: cleanEmail,
+          password_hash: passwordHash,
+          country: country || 'United States',
+          city: city || 'Los Angeles',
+          verified: false
+        });
+        if (insErr) throw insErr;
+      }
 
       await supabase.from('verification_codes').insert({ email: cleanEmail, code });
     } else {
       const db = readLocalDB();
-      if (db.profiles.some(p => p.email === cleanEmail)) {
+      const existing = db.profiles.find(p => p.email === cleanEmail);
+      if (existing && existing.verified) {
         return res.status(409).json({ error: 'An account with this email already exists' });
       }
-      db.profiles.push({
-        id: `usr_${Date.now()}`,
-        full_name: fullName,
-        email: cleanEmail,
-        password_hash: passwordHash,
-        country: country || 'United States',
-        city: city || 'Los Angeles',
-        avatar_url: null,
-        verified: false,
-        role: 'customer'
-      });
+      if (existing && !existing.verified) {
+        existing.full_name = fullName;
+        existing.password_hash = passwordHash;
+        existing.country = country || 'United States';
+        existing.city = city || 'Los Angeles';
+      } else {
+        db.profiles.push({
+          id: `usr_${Date.now()}`,
+          full_name: fullName,
+          email: cleanEmail,
+          password_hash: passwordHash,
+          country: country || 'United States',
+          city: city || 'Los Angeles',
+          avatar_url: null,
+          verified: false,
+          role: 'customer'
+        });
+      }
       db.verification_codes.push({ email: cleanEmail, code, expires_at: Date.now() + 15 * 60 * 1000, used: false });
       writeLocalDB(db);
     }
 
     // Send code ONLY to user's email — never include `code` in HTTP response!
-    await sendEmail({
-      to: cleanEmail,
-      subject: `OrderGO Verification Code: ${code}`,
-      html: buildVerificationEmailHtml(fullName, code)
-    });
+    try {
+      await sendEmail({
+        to: cleanEmail,
+        subject: `OrderGO Verification Code: ${code}`,
+        html: buildVerificationEmailHtml(fullName, code)
+      });
+    } catch (mailErr) {
+      console.error('Signup email error:', mailErr);
+      return res.status(502).json({
+        error: 'Railway blocked SMTP email port. Set GMAIL_WEBHOOK_URL (HTTPS) in Railway Variables.'
+      });
+    }
 
     return res.json({ ok: true, message: 'Verification code emailed to your inbox.' });
   } catch (err) {

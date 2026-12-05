@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="styles.css" />
   <style>
-    .admin-wrap { padding: 92px 0 60px; }
+    .site-header { position: relative; top: auto; left: auto; transform: none; margin: 14px auto 0; }
+    .admin-wrap { padding: 20px 0 60px; }
     .admin-grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
     @media (min-width: 960px) { .admin-grid { grid-template-columns: 1.05fr 1.15fr; } }
     .admin-card { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: 24px; padding: 20px; box-shadow: var(--shadow-lg); }
@@ -18,7 +19,7 @@
     .flag-preview { width: 28px; height: 20px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border-subtle); flex-shrink: 0; }
     .agent-upload-row { display: flex; align-items: center; gap: 12px; }
     .agent-preview-img { width: 54px; height: 54px; border-radius: 50%; object-fit: cover; border: 2px solid var(--orange); background: var(--bg-card-inner); }
-    .admin-map-box { height: 340px; border-radius: 18px; overflow: hidden; border: 1px solid var(--border-subtle); margin-top: 12px; }
+    .admin-map-box { height: 360px; border-radius: 18px; overflow: hidden; border: 1px solid var(--border-subtle); margin-top: 12px; }
     #admin-map { width: 100%; height: 100%; }
     .milestone-pills { display: flex; flex-wrap: wrap; gap: 6px; }
     .milestone-btn { padding: 7px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--bg-card-inner); border: 1px solid var(--border-subtle); }

@@ -843,6 +843,10 @@ a {
   z-index: 1;
 }
 
+:root[data-theme='dark'] .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(80%);
+}
+
 .map-overlay-pill {
   position: absolute;
   top: 10px;
@@ -1374,12 +1378,15 @@ a {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(8, 6, 16, 0.8);
+  background:
+    radial-gradient(circle at 20% 20%, rgba(91, 33, 182, 0.28), transparent 50%),
+    radial-gradient(circle at 80% 80%, rgba(249, 115, 22, 0.16), transparent 50%),
+    var(--bg-base);
   z-index: 1000;
   display: none;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 16px;
 }
 
 /* Searchable Glassic Country & City Dropdown Container */
