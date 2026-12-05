@@ -17,8 +17,23 @@ function initAdminMap() {
   if (typeof L === 'undefined') return;
   if (!adminMap) {
     adminMap = L.map('admin-map', { zoomControl: true, attributionControl: false }).setView([36, -15], 2);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(adminMap);
+    let tileLayer = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      { maxZoom: 19 }
+    ).addTo(adminMap);
+    document.documentElement.setAttribute('data-map-invert', 'true');
     adminRouteLayer = L.layerGroup().addTo(adminMap);
+
+    fetch('/api/geo/config')
+      .then(r => r.json())
+      .then(cfg => {
+        if (cfg?.tileUrlDark) {
+          document.documentElement.setAttribute('data-map-invert', cfg.invertDark ? 'true' : 'false');
+          adminMap.removeLayer(tileLayer);
+          tileLayer = L.tileLayer(cfg.tileUrlDark, { maxZoom: 19 }).addTo(adminMap);
+        }
+      })
+      .catch(() => {});
   }
   setTimeout(() => adminMap?.invalidateSize(), 180);
 }

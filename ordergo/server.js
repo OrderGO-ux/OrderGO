@@ -226,9 +226,28 @@ function requireAdmin(req, res, next) {
 }
 
 /* =========================================================
-   GEO & REALISTIC ROUTE TRACING (Nominatim + OSRM / Great-Circle)
+   GEO & REALISTIC ROUTE TRACING (Geoapify / Esri / Nominatim + OSRM)
    ========================================================= */
 async function geocodeAddress(query) {
+  const geoapifyKey = (process.env.GEOAPIFY_API_KEY || '').trim();
+  if (geoapifyKey) {
+    try {
+      const gUrl = `https://api.geoapify.com/v1/geocode/search?text=${encodeURIComponent(query)}&limit=1&apiKey=${encodeURIComponent(geoapifyKey)}`;
+      const gRes = await fetch(gUrl);
+      const gJson = await gRes.json();
+      const feat = gJson?.features?.[0];
+      if (feat?.geometry?.coordinates?.length >= 2) {
+        return {
+          lat: feat.geometry.coordinates[1],
+          lng: feat.geometry.coordinates[0],
+          displayName: feat.properties?.formatted || query
+        };
+      }
+    } catch {
+      // fall through to Nominatim
+    }
+  }
+
   try {
     const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`;
     const resp = await fetch(url, { headers: { 'User-Agent': 'OrderGO-Express/1.0 (dispatch@ordergo.express)' } });
@@ -287,27 +306,81 @@ function buildAirArc(p1, p2, steps = 40) {
 }
 
 async function traceRealisticRoute(origin, checkpoint, dest) {
-  try {
-    const pts = `${origin[1]},${origin[0]};${checkpoint[1]},${checkpoint[0]};${dest[1]},${dest[0]}`;
-    const url = `https://router.project-osrm.org/route/v1/driving/${pts}?overview=full&geometries=geojson`;
-    const r = await fetch(url);
-    const data = await r.json();
-    if (data?.code === 'Ok' && data.routes?.[0]?.geometry?.coordinates?.length) {
-      return {
-        coords: data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]),
-        distanceKm: Math.round((data.routes[0].distance || 0) / 1000) || calcDistanceKm(origin, dest),
-        mode: 'Road Route'
-      };
+  const straightKm = calcDistanceKm(origin, dest);
+  const geoapifyKey = (process.env.GEOAPIFY_API_KEY || '').trim();
+
+  // Only attempt road routing when origin & destination are within reasonable land distance
+  if (straightKm < 3800) {
+    if (geoapifyKey) {
+      try {
+        const wp = `${origin[0]},${origin[1]}|${checkpoint[0]},${checkpoint[1]}|${dest[0]},${dest[1]}`;
+        const gUrl = `https://api.geoapify.com/v1/routing?waypoints=${encodeURIComponent(wp)}&mode=drive&apiKey=${encodeURIComponent(geoapifyKey)}`;
+        const gr = await fetch(gUrl);
+        const gData = await gr.json();
+        const geom = gData?.features?.[0]?.geometry;
+        if (geom?.coordinates?.length) {
+          const flat = geom.type === 'MultiLineString' ? geom.coordinates.flat() : geom.coordinates;
+          const coords = flat.map(([lng, lat]) => [lat, lng]);
+          const endPt = coords[coords.length - 1];
+          if (endPt && calcDistanceKm(endPt, dest) < 50) {
+            return {
+              coords,
+              distanceKm: Math.round((gData.features[0].properties?.distance || 0) / 1000) || straightKm,
+              mode: 'Geoapify Road Route'
+            };
+          }
+        }
+      } catch {
+        // fall through to OSRM
+      }
     }
-  } catch {
-    // Fallback to air express corridor arc for ocean/intercontinental routes
+
+    try {
+      const pts = `${origin[1]},${origin[0]};${checkpoint[1]},${checkpoint[0]};${dest[1]},${dest[0]}`;
+      const url = `https://router.project-osrm.org/route/v1/driving/${pts}?overview=full&geometries=geojson`;
+      const r = await fetch(url);
+      const data = await r.json();
+      if (data?.code === 'Ok' && data.routes?.[0]?.geometry?.coordinates?.length) {
+        const coords = data.routes[0].geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+        const endPt = coords[coords.length - 1];
+        if (endPt && calcDistanceKm(endPt, dest) < 50) {
+          return {
+            coords,
+            distanceKm: Math.round((data.routes[0].distance || 0) / 1000) || straightKm,
+            mode: 'Road Route'
+          };
+        }
+      }
+    } catch {
+      // Fallback to air express corridor arc
+    }
   }
+
   return {
-    coords: [...buildAirArc(origin, checkpoint, 24), ...buildAirArc(checkpoint, dest, 24).slice(1)],
-    distanceKm: calcDistanceKm(origin, dest),
+    coords: [...buildAirArc(origin, checkpoint, 28), ...buildAirArc(checkpoint, dest, 28).slice(1)],
+    distanceKm: straightKm,
     mode: 'Air Express Corridor'
   };
 }
+
+app.get('/api/geo/config', (_req, res) => {
+  const geoapifyKey = (process.env.GEOAPIFY_API_KEY || '').trim();
+  if (geoapifyKey) {
+    return res.json({
+      provider: 'geoapify',
+      invertDark: false,
+      tileUrlLight: `https://maps.geoapify.com/v1/tile/osm-bright/{z}/{x}/{y}.png?apiKey=${geoapifyKey}`,
+      tileUrlDark: `https://maps.geoapify.com/v1/tile/dark-matter-purple-roads/{z}/{x}/{y}.png?apiKey=${geoapifyKey}`
+    });
+  }
+  // 100% free, zero-API-key Esri World Street Map fallback (never gray or blocked!)
+  return res.json({
+    provider: 'esri',
+    invertDark: true,
+    tileUrlLight: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    tileUrlDark: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+  });
+});
 
 app.get('/api/geo/geocode', async (req, res) => {
   try {

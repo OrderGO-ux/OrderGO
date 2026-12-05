@@ -126,17 +126,34 @@ function compressImageToDataUrl(file, maxSize = 256, quality = 0.82) {
 /* =========================================================
    LEAFLET LIVE MAP & 7-SECTION TRACKING DRAWER
    ========================================================= */
+let geoConfig = {
+  invertDark: true,
+  tileUrlLight: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+  tileUrlDark: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
+};
+
 function ensureMap() {
   if (mapInstance || typeof L === 'undefined') return;
   mapInstance = L.map('tracking-map', { zoomControl: true, attributionControl: false }).setView([20, 0], 2);
   routeLayerGroup = L.layerGroup().addTo(mapInstance);
   updateMapTiles(resolveEffectiveTheme(themeMode));
+  fetch('/api/geo/config')
+    .then(r => r.json())
+    .then(cfg => {
+      if (cfg?.tileUrlLight) {
+        geoConfig = cfg;
+        updateMapTiles(resolveEffectiveTheme(themeMode));
+      }
+    })
+    .catch(() => {});
 }
 
-function updateMapTiles() {
+function updateMapTiles(resolved) {
   if (!mapInstance || typeof L === 'undefined') return;
+  document.documentElement.setAttribute('data-map-invert', geoConfig.invertDark ? 'true' : 'false');
   if (mapTileLayer) mapInstance.removeLayer(mapTileLayer);
-  mapTileLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(mapInstance);
+  const url = resolved === 'light' ? geoConfig.tileUrlLight : geoConfig.tileUrlDark;
+  mapTileLayer = L.tileLayer(url, { maxZoom: 19 }).addTo(mapInstance);
 }
 
 function getBadgeClass(status) {

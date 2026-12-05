@@ -847,7 +847,7 @@ a {
   z-index: 1;
 }
 
-:root[data-theme='dark'] .leaflet-tile-pane {
+:root[data-theme='dark'][data-map-invert='true'] .leaflet-tile-pane {
   filter: invert(100%) hue-rotate(180deg) brightness(90%) contrast(92%) saturate(80%);
 }
 
