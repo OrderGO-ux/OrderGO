@@ -124,14 +124,23 @@ document.addEventListener('DOMContentLoaded', () => {
     'United States'
   );
 
-  // Delivery Agent Image Upload Preview
+  // Delivery Agent Image Upload Preview (Compressed 256x256)
   document.getElementById('c-agent-file').addEventListener('change', e => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      uploadedAgentAvatar = reader.result;
-      document.getElementById('c-agent-preview').src = uploadedAgentAvatar;
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 256 / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        uploadedAgentAvatar = canvas.toDataURL('image/jpeg', 0.82);
+        document.getElementById('c-agent-preview').src = uploadedAgentAvatar;
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   });

@@ -97,56 +97,29 @@ function cycleHeaderTheme() {
    GLASS SURFACE SVG DISPLACEMENT
    ========================================================= */
 function initGlassSurfaces() {
-  const isWebkit = /Safari/.test(navigator.userAgent) && !/Chrome/.test(navigator.userAgent);
-  const isFirefox = /Firefox/.test(navigator.userAgent);
-  const testEl = document.createElement('div');
-  testEl.style.backdropFilter = 'url(#glass-test)';
-  const supportsSvg = !isWebkit && !isFirefox && testEl.style.backdropFilter !== '';
+  document.querySelectorAll('.glass-surface').forEach(el => {
+    el.classList.add('glass-surface--fallback');
+  });
+}
 
-  document.querySelectorAll('.glass-surface').forEach((el, idx) => {
-    const radius = parseInt(el.dataset.radius || '22', 10);
-    const blur = parseFloat(el.dataset.blur || '11');
-    const distortion = parseFloat(el.dataset.distortion || '-130');
-
-    if (supportsSvg) {
-      el.classList.add('glass-surface--svg');
-      const filterId = `glass-filter-${idx}`;
-      const w = el.offsetWidth || 320;
-      const h = el.offsetHeight || 68;
-      const edge = Math.min(w, h) * 0.035;
-      const mapSvg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg">
-        <defs>
-          <linearGradient id="rg-${idx}" x1="100%" y1="0%" x2="0%" y2="0%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="red"/></linearGradient>
-          <linearGradient id="bg-${idx}" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#0000"/><stop offset="100%" stop-color="blue"/></linearGradient>
-          <filter id="sb-${idx}" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${blur}"/></filter>
-        </defs>
-        <rect width="${w}" height="${h}" fill="black"/>
-        <rect width="${w}" height="${h}" rx="${radius}" fill="url(#rg-${idx})"/>
-        <rect width="${w}" height="${h}" rx="${radius}" fill="url(#bg-${idx})" style="mix-blend-mode:difference"/>
-        <rect x="${edge}" y="${edge}" width="${Math.max(10, w - edge * 2)}" height="${Math.max(10, h - edge * 2)}" rx="${radius}" fill="hsl(0 0% 50% / 0.92)" filter="url(#sb-${idx})"/>
-      </svg>`;
-
-      const svgEl = el.querySelector('.glass-surface__filter');
-      if (svgEl) {
-        svgEl.innerHTML = `<defs>
-          <filter id="${filterId}" color-interpolation-filters="sRGB" x="0%" y="0%" width="100%" height="100%">
-            <feImage href="data:image/svg+xml,${encodeURIComponent(mapSvg)}" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none" result="map"/>
-            <feDisplacementMap in="SourceGraphic" in2="map" scale="${distortion}" xChannelSelector="R" yChannelSelector="G" result="dispRed"/>
-            <feColorMatrix in="dispRed" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red"/>
-            <feDisplacementMap in="SourceGraphic" in2="map" scale="${distortion + 10}" xChannelSelector="R" yChannelSelector="G" result="dispGreen"/>
-            <feColorMatrix in="dispGreen" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="green"/>
-            <feDisplacementMap in="SourceGraphic" in2="map" scale="${distortion + 20}" xChannelSelector="R" yChannelSelector="G" result="dispBlue"/>
-            <feColorMatrix in="dispBlue" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blue"/>
-            <feBlend in="red" in2="green" mode="screen" result="rg"/>
-            <feBlend in="rg" in2="blue" mode="screen" result="output"/>
-            <feGaussianBlur in="output" stdDeviation="0.5"/>
-          </filter>
-        </defs>`;
-        el.style.setProperty('--filter-id', `url(#${filterId})`);
-      }
-    } else {
-      el.classList.add('glass-surface--fallback');
-    }
+function compressImageToDataUrl(file, maxSize = 256, quality = 0.82) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
   });
 }
 
@@ -529,87 +502,109 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('auth-form').addEventListener('submit', async e => {
     e.preventDefault();
     const mode = e.currentTarget.dataset.mode || 'login';
+    const submitBtn = document.getElementById('auth-submit-btn');
+    const prevText = submitBtn.textContent;
     const email = document.getElementById('auth-email').value.trim().toLowerCase();
     const password = document.getElementById('auth-password').value;
 
-    if (mode === 'signup') {
-      const fullName = document.getElementById('auth-name').value.trim();
-      const country = document.getElementById('auth-country').value;
-      const city = document.getElementById('auth-city').value;
+    submitBtn.disabled = true;
+    submitBtn.textContent = mode === 'signup' ? 'Creating Account...' : 'Signing In...';
 
-      const res = await fetch('/api/auth/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fullName, email, password, country, city })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.error || 'Signup failed');
+    try {
+      if (mode === 'signup') {
+        const fullName = document.getElementById('auth-name').value.trim();
+        const country = document.getElementById('auth-country').value;
+        const city = document.getElementById('auth-city').value;
+
+        const res = await fetch('/api/auth/signup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ fullName, email, password, country, city })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.error || 'Signup failed');
+          return;
+        }
+        pendingVerifyEmail = email;
+        document.getElementById('verify-target-email').textContent = email;
+        document.getElementById('verify-code-input').value = '';
+        authModal.classList.remove('open');
+        document.getElementById('verify-modal').classList.add('open');
+        showToast('Verification code sent to your email inbox!');
         return;
       }
-      pendingVerifyEmail = email;
-      document.getElementById('verify-target-email').textContent = email;
-      document.getElementById('verify-code-input').value = '';
-      authModal.classList.remove('open');
-      document.getElementById('verify-modal').classList.add('open');
-      showToast('Verification code sent to your email inbox!');
-      return;
-    }
 
-    const res = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-    const data = await res.json();
-    if (res.status === 403 && data.needsVerification) {
-      pendingVerifyEmail = email;
-      document.getElementById('verify-target-email').textContent = email;
-      authModal.classList.remove('open');
-      document.getElementById('verify-modal').classList.add('open');
-      showToast('Please verify the code sent to your email first.');
-      return;
-    }
-    if (!res.ok) {
-      showToast(data.error || 'Invalid credentials');
-      return;
-    }
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+      if (res.status === 403 && data.needsVerification) {
+        pendingVerifyEmail = email;
+        document.getElementById('verify-target-email').textContent = email;
+        authModal.classList.remove('open');
+        document.getElementById('verify-modal').classList.add('open');
+        showToast('Please verify the code sent to your email first.');
+        return;
+      }
+      if (!res.ok) {
+        showToast(data.error || 'Invalid credentials');
+        return;
+      }
 
-    authToken = data.token;
-    currentUser = data.user;
-    localStorage.setItem(STORAGE_TOKEN_KEY, authToken);
-    saveJSON(STORAGE_USER_KEY, currentUser);
-    authModal.classList.remove('open');
-    updateUIForSession();
-    setWorkspaceMode(true);
-    showToast(`Welcome back, ${currentUser.name}!`);
+      authToken = data.token;
+      currentUser = data.user;
+      localStorage.setItem(STORAGE_TOKEN_KEY, authToken);
+      saveJSON(STORAGE_USER_KEY, currentUser);
+      authModal.classList.remove('open');
+      updateUIForSession();
+      setWorkspaceMode(true);
+      showToast(`Welcome back, ${currentUser.name}!`);
+    } catch {
+      showToast('Network error — please try again.');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = prevText;
+    }
   });
 
   // Email Code Verification (Never shown on page)
   document.getElementById('verify-form').addEventListener('submit', async e => {
     e.preventDefault();
     const code = document.getElementById('verify-code-input').value.trim().toUpperCase();
-    const res = await fetch('/api/auth/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: pendingVerifyEmail, code })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.verified) {
-      showToast(data.error || 'Invalid verification code');
-      return;
+    const btn = e.currentTarget.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    btn.textContent = 'Verifying...';
+    try {
+      const res = await fetch('/api/auth/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: pendingVerifyEmail, code })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.verified) {
+        showToast(data.error || 'Invalid verification code');
+        return;
+      }
+
+      authToken = data.token;
+      currentUser = data.user;
+      localStorage.setItem(STORAGE_TOKEN_KEY, authToken);
+      saveJSON(STORAGE_USER_KEY, currentUser);
+      document.getElementById('verify-modal').classList.remove('open');
+      updateUIForSession();
+
+      // Open Glassic Profile Picture Onboarding
+      document.getElementById('onboarding-modal').classList.add('open');
+      showToast('Email verified! Upload your profile picture.');
+    } catch {
+      showToast('Verification failed — please retry.');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Verify Email & Continue';
     }
-
-    authToken = data.token;
-    currentUser = data.user;
-    localStorage.setItem(STORAGE_TOKEN_KEY, authToken);
-    saveJSON(STORAGE_USER_KEY, currentUser);
-    document.getElementById('verify-modal').classList.remove('open');
-    updateUIForSession();
-
-    // Open Glassic Profile Picture Onboarding!
-    document.getElementById('onboarding-modal').classList.add('open');
-    showToast('Email verified! Upload your profile picture.');
   });
 
   document.getElementById('btn-resend-code').addEventListener('click', async () => {
@@ -622,37 +617,43 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast('A fresh verification code was sent to your email.');
   });
 
-  // Glassic Profile Picture Onboarding
-  document.getElementById('onboard-file-input').addEventListener('change', e => {
+  // Glassic Profile Picture Onboarding (Auto-Compressed 256x256)
+  document.getElementById('onboard-file-input').addEventListener('change', async e => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      pendingAvatarDataUrl = reader.result;
-      document.getElementById('onboard-avatar-preview').src = pendingAvatarDataUrl;
-    };
-    reader.readAsDataURL(file);
+    pendingAvatarDataUrl = await compressImageToDataUrl(file, 256, 0.82);
+    document.getElementById('onboard-avatar-preview').src = pendingAvatarDataUrl;
   });
 
-  document.getElementById('onboarding-form').addEventListener('submit', async e => {
-    e.preventDefault();
-    if (pendingAvatarDataUrl) {
-      const res = await fetch('/api/profile/onboarding', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
-        body: JSON.stringify({ avatar_url: pendingAvatarDataUrl })
-      });
-      const data = await res.json();
-      if (res.ok && data.user) {
-        currentUser = data.user;
-        saveJSON(STORAGE_USER_KEY, currentUser);
+  const finishOnboarding = async savePhoto => {
+    if (savePhoto && pendingAvatarDataUrl) {
+      try {
+        const res = await fetch('/api/profile/onboarding', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+          body: JSON.stringify({ avatar_url: pendingAvatarDataUrl })
+        });
+        const data = await res.json();
+        if (res.ok && data.user) {
+          currentUser = data.user;
+          saveJSON(STORAGE_USER_KEY, currentUser);
+        }
+      } catch {
+        // continue into account even if photo upload fails
       }
     }
     document.getElementById('onboarding-modal').classList.remove('open');
     updateUIForSession();
     setWorkspaceMode(true);
-    showToast('Profile saved!');
+    showToast('Welcome to your OrderGO Account!');
+  };
+
+  document.getElementById('onboarding-form').addEventListener('submit', e => {
+    e.preventDefault();
+    finishOnboarding(true);
   });
+
+  document.getElementById('btn-skip-onboarding')?.addEventListener('click', () => finishOnboarding(false));
 
   document.getElementById('btn-open-onboarding-edit').addEventListener('click', () => {
     document.getElementById('onboarding-modal').classList.add('open');

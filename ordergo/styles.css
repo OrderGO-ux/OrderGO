@@ -134,24 +134,17 @@ a {
   z-index: 1;
 }
 
-.glass-surface--svg {
-  background: var(--glass-bg);
-  backdrop-filter: var(--filter-id, url(#glass-filter)) saturate(var(--glass-saturation, 1.35));
-  -webkit-backdrop-filter: blur(15px) saturate(var(--glass-saturation, 1.35));
-  box-shadow:
-    0 0 2px 1px light-dark(color-mix(in oklch, black, transparent 88%), color-mix(in oklch, white, transparent 70%)) inset,
-    0 0 10px 4px light-dark(color-mix(in oklch, black, transparent 92%), color-mix(in oklch, white, transparent 88%)) inset,
-    0px 8px 30px rgba(17, 17, 26, 0.18);
-}
-
+.glass-surface--svg,
 .glass-surface--fallback {
   background: var(--glass-bg);
-  -webkit-backdrop-filter: blur(16px) saturate(calc(var(--glass-saturation, 1.2) * 1.35)) brightness(1.04);
-  backdrop-filter: blur(16px) saturate(calc(var(--glass-saturation, 1.2) * 1.35)) brightness(1.04);
+  -webkit-backdrop-filter: blur(11px) saturate(1.35) brightness(1.04);
+  backdrop-filter: blur(11px) saturate(1.35) brightness(1.04);
+  will-change: transform;
+  transform: translateZ(0);
   box-shadow:
     inset 0 1px 0 0 light-dark(hsl(0 0% 100% / 0.85), hsl(0 0% 100% / 0.32)),
     inset 0 -1px 0 0 light-dark(hsl(0 0% 100% / 0.35), hsl(0 0% 100% / 0.08)),
-    0px 10px 32px rgba(10, 8, 22, 0.25);
+    0px 8px 26px rgba(10, 8, 22, 0.24);
 }
 
 .glass-surface__sheen,
@@ -354,13 +347,8 @@ a {
   height: 100%;
   object-fit: cover;
   object-position: 62% center;
-  filter: brightness(0.4) contrast(1.08);
-  animation: heroSlowZoom 24s ease-in-out infinite alternate;
-}
-
-@keyframes heroSlowZoom {
-  0% { transform: scale(1.02); }
-  100% { transform: scale(1.09) translateX(-1.5%); }
+  filter: brightness(0.42) contrast(1.06);
+  transform: translateZ(0);
 }
 
 .hero-dim-overlay {
@@ -700,8 +688,7 @@ a {
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(8, 6, 16, 0.72);
-  backdrop-filter: blur(8px);
+  background: rgba(8, 6, 16, 0.8);
   z-index: 980;
   display: none;
   align-items: flex-end;
@@ -1387,13 +1374,178 @@ a {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(8, 6, 16, 0.72);
-  backdrop-filter: blur(8px);
+  background: rgba(8, 6, 16, 0.8);
   z-index: 1000;
   display: none;
   align-items: flex-end;
   justify-content: center;
   padding: 14px;
+}
+
+/* Searchable Glassic Country & City Dropdown Container */
+.picker-trigger-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 13px;
+  background: var(--bg-card-inner);
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+  transition: border-color 0.2s ease;
+}
+
+.picker-trigger-btn:hover,
+.picker-trigger-btn:focus-visible {
+  border-color: var(--orange);
+  outline: none;
+}
+
+.picker-trigger-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.picker-trigger-left span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picker-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 4, 14, 0.82);
+  z-index: 1150;
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+}
+
+.picker-backdrop.open {
+  display: flex;
+  animation: fadeIn 0.16s ease;
+}
+
+.picker-glass-sheet {
+  width: 100%;
+  max-width: 440px;
+  max-height: 80vh;
+  border-radius: 24px;
+  background: var(--modal-bg);
+  border: 1px solid var(--border-subtle);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: slideUp 0.2s ease;
+}
+
+.picker-head {
+  padding: 15px 16px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.picker-search-wrap {
+  padding: 10px 14px 8px;
+}
+
+.picker-search-input {
+  width: 100%;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: var(--bg-card-inner);
+  border: 1px solid var(--border-subtle);
+  font-size: 13.5px;
+  outline: none;
+}
+
+.picker-search-input:focus {
+  border-color: var(--orange);
+}
+
+.picker-quick-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 4px 14px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.picker-quick-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.picker-quick-tab {
+  flex-shrink: 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--bg-card-inner);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.picker-quick-tab.active,
+.picker-quick-tab:hover {
+  background: var(--orange);
+  color: #fff;
+  border-color: var(--orange);
+}
+
+.picker-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.picker-item {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: background 0.15s ease;
+}
+
+.picker-item:hover,
+.picker-item.selected {
+  background: var(--orange-soft);
+  color: var(--text-primary);
+}
+
+.picker-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (min-width: 768px) {
+  .picker-backdrop {
+    align-items: center;
+  }
 }
 
 .modal-backdrop.open {

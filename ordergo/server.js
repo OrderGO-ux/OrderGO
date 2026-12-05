@@ -49,12 +49,13 @@ function writeLocalDB(db) {
    GMAIL SMTP TRANSPORTER
    ========================================================= */
 function createMailer() {
-  if (!process.env.GMAIL_APP_PASSWORD) return null;
+  const rawPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  if (!rawPass) return null;
   return nodemailer.createTransport({
     service: 'gmail',
     auth: {
       user: process.env.GMAIL_USER || 'ordergointernationalexpress@gmail.com',
-      pass: process.env.GMAIL_APP_PASSWORD
+      pass: rawPass
     }
   });
 }
@@ -899,15 +900,21 @@ app.get(['/terms', '/terms-and-conditions'], (_req, res) => {
   res.sendFile(path.join(__dirname, 'terms.html'));
 });
 
+app.get('/health', (_req, res) => {
+  res.json({ ok: true, service: 'OrderGO', port: PORT });
+});
+
 app.get(['/admin', '/agent'], (_req, res) => {
   res.sendFile(path.join(__dirname, 'admin.html'));
 });
 
-app.listen(PORT, async () => {
-  console.log(`OrderGO Express server running on port ${PORT}`);
+app.listen(PORT, '0.0.0.0', async () => {
+  console.log(`OrderGO Express server running on 0.0.0.0:${PORT}`);
   if (process.env.PUBLIC_BASE_URL && process.env.TELEGRAM_BOT_TOKEN) {
     try {
-      const webhookUrl = `${process.env.PUBLIC_BASE_URL.replace(/\/$/, '')}/api/telegram/webhook`;
+      let base = process.env.PUBLIC_BASE_URL.trim().replace(/\/$/, '');
+      if (!/^https?:\/\//i.test(base)) base = `https://${base}`;
+      const webhookUrl = `${base}/api/telegram/webhook`;
       await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/setWebhook?url=${encodeURIComponent(webhookUrl)}`);
       console.log(`Telegram webhook registered: ${webhookUrl}`);
     } catch (e) {

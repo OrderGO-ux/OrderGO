@@ -103,3 +103,8 @@ create table if not exists public.support_messages (
 
 alter publication supabase_realtime add table public.support_messages;
 alter publication supabase_realtime add table public.shipments;
+
+grant usage on schema public to postgres, anon, authenticated, service_role;
+grant all privileges on all tables in schema public to postgres, service_role;
+grant all privileges on all sequences in schema public to postgres, service_role;
+alter default privileges in schema public grant all on tables to postgres, service_role;
