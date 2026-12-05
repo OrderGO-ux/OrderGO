@@ -59,18 +59,77 @@ function createMailer() {
   });
 }
 
+function buildBrandedEmailHtml({ badge = "ORDERGO INT'L EXPRESS", title, bodyHtml }) {
+  return `
+    <div style="margin:0;padding:28px 14px;background:#0b0914;font-family:'Segoe UI',Arial,sans-serif;color:#f8fafc;">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#161026;border:1px solid #3b1d6a;border-radius:20px;overflow:hidden;">
+        <tr>
+          <td style="padding:24px 28px;background:linear-gradient(135deg,#241042,#161026);border-bottom:1px solid rgba(249,115,22,0.35);text-align:center;">
+            <img src="cid:ordergo-logo" alt="OrderGO Int'l Express" width="150" style="display:block;margin:0 auto 10px;height:auto;" />
+            <div style="display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(249,115,22,0.18);border:1px solid #f97316;color:#fdba74;font-size:11px;font-weight:700;letter-spacing:1.2px;">
+              ${badge}
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:26px 28px;">
+            <h1 style="margin:0 0 14px;font-size:21px;line-height:1.3;color:#ffffff;">${title}</h1>
+            ${bodyHtml}
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:18px 28px;background:#100b1c;border-top:1px solid rgba(255,255,255,0.08);font-size:12px;color:#94a3b8;line-height:1.5;">
+            <strong style="color:#f97316;">OrderGO Int'l Express</strong> • Global Parcel &amp; Freight Logistics<br/>
+            Verification Mail: ordergointernationalexpress@gmail.com<br/>
+            Customer Care: customersupportordergo@gmail.com
+          </td>
+        </tr>
+      </table>
+    </div>
+  `;
+}
+
+function buildVerificationEmailHtml(fullName, code) {
+  return buildBrandedEmailHtml({
+    badge: 'ACCOUNT SECURITY VERIFICATION',
+    title: 'Verify Your OrderGO Email Address',
+    bodyHtml: `
+      <p style="margin:0 0 12px;font-size:14.5px;color:#e2e8f0;line-height:1.6;">
+        Hello <strong>${fullName || 'Valued Customer'}</strong>,
+      </p>
+      <p style="margin:0 0 18px;font-size:14px;color:#cbd5e1;line-height:1.6;">
+        Thank you for registering with <strong>OrderGO Int'l Express</strong>. Enter the 7-character verification code below on the verification screen to activate your account, upload your profile photo, and connect with live customer support:
+      </p>
+      <div style="margin:20px 0;padding:18px;background:#241342;border:2px dashed #f97316;border-radius:14px;text-align:center;">
+        <div style="font-size:11px;color:#fdba74;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:6px;">Your Verification Code</div>
+        <div style="font-size:32px;font-weight:800;letter-spacing:6px;color:#ffffff;font-family:Consolas,monospace;">${code}</div>
+      </div>
+      <p style="margin:0;font-size:12.5px;color:#94a3b8;line-height:1.5;">
+        This code expires in <strong>15 minutes</strong>. If you did not request an OrderGO account, you may safely ignore this email.
+      </p>
+    `
+  });
+}
+
 async function sendEmail({ to, subject, html, replyTo }) {
   const transporter = createMailer();
   if (!transporter) {
     console.warn(`[MAIL SKIPPED — GMAIL_APP_PASSWORD not set] To: ${to} | Subject: ${subject}`);
     return false;
   }
+  const logoPath = path.join(__dirname, 'assets', 'logo-ordergo.png');
+  const attachments =
+    html.includes('cid:ordergo-logo') && fs.existsSync(logoPath)
+      ? [{ filename: 'ordergo-logo.png', path: logoPath, cid: 'ordergo-logo' }]
+      : [];
+
   await transporter.sendMail({
     from: `"OrderGO Int'l Express" <${process.env.GMAIL_USER || 'ordergointernationalexpress@gmail.com'}>`,
     to,
     replyTo: replyTo || process.env.SUPPORT_EMAIL || 'customersupportordergo@gmail.com',
     subject,
-    html
+    html,
+    attachments
   });
   return true;
 }
@@ -228,17 +287,7 @@ app.post('/api/auth/signup', async (req, res) => {
     await sendEmail({
       to: cleanEmail,
       subject: `OrderGO Verification Code: ${code}`,
-      html: `
-        <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;background:#140e24;color:#ffffff;border-radius:16px;">
-          <h2 style="color:#f97316;margin-top:0;">OrderGO Int'l Express</h2>
-          <p>Hi ${fullName},</p>
-          <p>Enter this 7-character code on the OrderGO verification screen to activate your account:</p>
-          <div style="font-size:28px;font-weight:800;letter-spacing:5px;text-align:center;padding:16px;background:#241342;border:1px solid #f97316;border-radius:12px;margin:18px 0;">
-            ${code}
-          </div>
-          <p style="font-size:12px;color:#cbd5e1;">Sent securely by ordergointernationalexpress@gmail.com. Expires in 15 minutes.</p>
-        </div>
-      `
+      html: buildVerificationEmailHtml(fullName, code)
     });
 
     return res.json({ ok: true, message: 'Verification code emailed to your inbox.' });
@@ -325,7 +374,7 @@ app.post('/api/auth/resend', async (req, res) => {
     await sendEmail({
       to: cleanEmail,
       subject: `Your New OrderGO Verification Code: ${code}`,
-      html: `<p>Your new OrderGO verification code is: <strong style="font-size:22px;letter-spacing:3px;">${code}</strong></p>`
+      html: buildVerificationEmailHtml(cleanEmail.split('@')[0], code)
     });
 
     return res.json({ ok: true, message: 'A new code was emailed to your inbox.' });
@@ -816,16 +865,21 @@ app.post('/api/telegram/webhook', async (req, res) => {
       await sendEmail({
         to: ticket.user_email,
         subject: `Message from ${agentName} • Ticket ${ticket.id}`,
-        html: `
-          <div style="font-family:Arial,sans-serif;max-width:540px;margin:auto;padding:24px;background:#140e24;color:#ffffff;border-radius:16px;">
-            <h2 style="color:#f97316;margin-top:0;">OrderGO Customer Support</h2>
-            <p><strong>Message from:</strong> ${agentName}</p>
-            <p><strong>Order / Ticket:</strong> ${ticket.order_id || 'General'} (${ticket.id})</p>
-            <div style="padding:14px;background:#241342;border-left:4px solid #f97316;border-radius:8px;margin:14px 0;">
+        html: buildBrandedEmailHtml({
+          badge: 'CUSTOMER SUPPORT REPLY',
+          title: `New Reply from ${agentName}`,
+          bodyHtml: `
+            <p style="margin:0 0 8px;font-size:13.5px;color:#cbd5e1;">
+              <strong>Order / Ticket:</strong> ${ticket.order_id || 'General'} (${ticket.id})
+            </p>
+            <div style="padding:16px;background:#241342;border-left:4px solid #f97316;border-radius:10px;margin:14px 0;font-size:14.5px;color:#ffffff;line-height:1.6;">
               ${replyBody}
             </div>
-          </div>
-        `
+            <p style="margin:0;font-size:12.5px;color:#94a3b8;">
+              This reply is also live inside your OrderGO web account support chat.
+            </p>
+          `
+        })
       });
     }
 
@@ -836,7 +890,15 @@ app.post('/api/telegram/webhook', async (req, res) => {
   }
 });
 
-// Dedicated Admin / Agent Portal Routes
+// Dedicated Legal & Admin / Agent Portal Routes
+app.get(['/privacy', '/privacy-policy'], (_req, res) => {
+  res.sendFile(path.join(__dirname, 'privacy.html'));
+});
+
+app.get(['/terms', '/terms-and-conditions'], (_req, res) => {
+  res.sendFile(path.join(__dirname, 'terms.html'));
+});
+
 app.get(['/admin', '/agent'], (_req, res) => {
   res.sendFile(path.join(__dirname, 'admin.html'));
 });
