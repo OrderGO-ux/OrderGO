@@ -918,4 +918,11 @@ document.addEventListener('DOMContentLoaded', () => {
     { threshold: 0.1 }
   );
   document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+
+  const deepTrack = new URLSearchParams(window.location.search).get('track');
+  if (deepTrack && deepTrack.trim()) {
+    const heroInp = document.getElementById('hero-track-input');
+    if (heroInp) heroInp.value = deepTrack.trim().toUpperCase();
+    lookupAndOpenTrackingDrawer(deepTrack.trim());
+  }
 });

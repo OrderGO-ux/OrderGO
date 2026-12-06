@@ -1,10 +1,73 @@
-// OrderGO Admin / Agent Dispatch Controller
+// OrderGO Admin / Agent Pro Dispatch Controller
+const ADMIN_THEME_STORAGE = 'ordergo_theme_mode_v3';
+
 let adminKey = sessionStorage.getItem('ordergo_admin_key') || '';
+let adminThemeMode = localStorage.getItem(ADMIN_THEME_STORAGE) || 'auto';
 let adminShipments = [];
 let selectedStatus = 'Label Created';
 let uploadedAgentAvatar = null;
 let adminMap = null;
+let adminTileLayer = null;
 let adminRouteLayer = null;
+let adminGeoConfig = null;
+
+function resolveAdminTheme(mode) {
+  if (mode === 'light' || mode === 'dark') return mode;
+  const hour = new Date().getHours();
+  return hour >= 6 && hour < 18 ? 'light' : 'dark';
+}
+
+function updateAdminMapTiles(resolvedTheme) {
+  if (!adminMap) return;
+  const theme = resolvedTheme || resolveAdminTheme(adminThemeMode);
+  const defaultStreet = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+
+  let url = defaultStreet;
+  let invert = theme === 'dark';
+
+  if (adminGeoConfig) {
+    if (theme === 'dark') {
+      url = adminGeoConfig.tileUrlDark || defaultStreet;
+      invert = Boolean(adminGeoConfig.invertDark);
+    } else {
+      url = adminGeoConfig.tileUrlLight || defaultStreet;
+      invert = false;
+    }
+  }
+
+  document.documentElement.setAttribute('data-map-invert', invert ? 'true' : 'false');
+  if (adminTileLayer) adminMap.removeLayer(adminTileLayer);
+  adminTileLayer = L.tileLayer(url, { maxZoom: 19 }).addTo(adminMap);
+}
+
+function applyAdminTheme(mode) {
+  adminThemeMode = mode;
+  localStorage.setItem(ADMIN_THEME_STORAGE, mode);
+  const resolved = resolveAdminTheme(mode);
+  document.documentElement.setAttribute('data-theme', resolved);
+
+  const logoEl = document.getElementById('admin-logo-img');
+  if (logoEl) {
+    logoEl.src = resolved === 'light' ? 'assets/logo-ordergo-light.png' : 'assets/logo-ordergo.png';
+  }
+
+  const iconEl = document.getElementById('admin-theme-icon');
+  if (iconEl) {
+    iconEl.innerHTML =
+      resolved === 'light'
+        ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>'
+        : '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+  }
+
+  updateAdminMapTiles(resolved);
+}
+
+function cycleAdminTheme() {
+  const current = resolveAdminTheme(adminThemeMode);
+  const next = current === 'dark' ? 'light' : 'dark';
+  applyAdminTheme(next);
+  showAdminToast(`Admin theme: ${next === 'dark' ? 'Dark' : 'Light'} Mode`);
+}
 
 function showAdminToast(msg) {
   const el = document.getElementById('toast-banner');
@@ -13,25 +76,29 @@ function showAdminToast(msg) {
   setTimeout(() => el.classList.remove('show'), 3400);
 }
 
+function switchAdminMobileTab(panelName) {
+  document.querySelectorAll('.admin-seg-btn[data-mobile-panel]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.mobilePanel === panelName);
+  });
+  document.getElementById('panel-control')?.classList.toggle('mobile-active', panelName === 'control');
+  document.getElementById('panel-create')?.classList.toggle('mobile-active', panelName === 'create');
+  if (panelName === 'control') {
+    setTimeout(() => adminMap?.invalidateSize(), 120);
+  }
+}
+
 function initAdminMap() {
   if (typeof L === 'undefined') return;
   if (!adminMap) {
     adminMap = L.map('admin-map', { zoomControl: true, attributionControl: false }).setView([36, -15], 2);
-    let tileLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      { maxZoom: 19 }
-    ).addTo(adminMap);
-    document.documentElement.setAttribute('data-map-invert', 'true');
     adminRouteLayer = L.layerGroup().addTo(adminMap);
+    updateAdminMapTiles(resolveAdminTheme(adminThemeMode));
 
     fetch('/api/geo/config')
       .then(r => r.json())
       .then(cfg => {
-        if (cfg?.tileUrlDark) {
-          document.documentElement.setAttribute('data-map-invert', cfg.invertDark ? 'true' : 'false');
-          adminMap.removeLayer(tileLayer);
-          tileLayer = L.tileLayer(cfg.tileUrlDark, { maxZoom: 19 }).addTo(adminMap);
-        }
+        adminGeoConfig = cfg;
+        updateAdminMapTiles(resolveAdminTheme(adminThemeMode));
       })
       .catch(() => {});
   }
@@ -92,7 +159,7 @@ function drawPointsOnAdminMap({ origin, current, dest, routeCoords, originLabel,
   document.getElementById('admin-distance-badge').textContent = `Distance: ${km.toLocaleString()} km (${mi.toLocaleString()} mi)`;
   if (routeMode) document.getElementById('admin-route-mode').textContent = routeMode;
 
-  adminMap.fitBounds(L.latLngBounds([origin, current, dest]), { padding: [42, 42] });
+  adminMap.fitBounds(L.latLngBounds([origin, current, dest]), { padding: [38, 38] });
   setTimeout(() => adminMap.invalidateSize(), 120);
 }
 
@@ -111,27 +178,69 @@ function drawAdminRoute(shipment) {
   });
 }
 
-async function fetchAdminShipments() {
+function updateAdminKpis() {
+  const total = adminShipments.length;
+  const transit = adminShipments.filter(s => s.status === 'In Transit' || s.status === 'Shipment Received').length;
+  const out = adminShipments.filter(s => s.status === 'Out for Delivery').length;
+  const delivered = adminShipments.filter(s => s.status === 'Delivered').length;
+
+  document.getElementById('kpi-total').textContent = String(total);
+  document.getElementById('kpi-transit').textContent = String(transit);
+  document.getElementById('kpi-out').textContent = String(out);
+  document.getElementById('kpi-delivered').textContent = String(delivered);
+}
+
+function renderOrderSelectOptions(preferredId) {
+  const select = document.getElementById('e-select-order');
+  const query = (document.getElementById('e-search-order')?.value || '').trim().toLowerCase();
+  const filtered = adminShipments.filter(s => {
+    if (!query) return true;
+    const hay = `${s.id} ${s.status} ${s.from_city} ${s.to_city} ${s.owner_email || ''}`.toLowerCase();
+    return hay.includes(query);
+  });
+
+  if (!filtered.length) {
+    select.innerHTML = adminShipments.length
+      ? '<option value="">No matching shipments</option>'
+      : '<option value="">No shipments created yet (+ New Tracking)</option>';
+    document.getElementById('selected-order-banner').style.display = 'none';
+    return;
+  }
+
+  select.innerHTML = filtered
+    .map(s => `<option value="${s.id}">${s.id} • ${s.status} (${s.from_city} → ${s.to_city})</option>`)
+    .join('');
+
+  if (preferredId && filtered.some(s => s.id === preferredId)) {
+    select.value = preferredId;
+  }
+  populateEditorFromSelected();
+}
+
+async function fetchAdminShipments(preferredId) {
   const res = await fetch('/api/admin/shipments', { headers: { 'x-admin-key': adminKey } });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || 'Failed to load shipments');
   adminShipments = data.shipments || [];
-
-  const select = document.getElementById('e-select-order');
-  if (!adminShipments.length) {
-    select.innerHTML = '<option value="">No shipments created yet (Create one on the left)</option>';
-    return;
-  }
-  select.innerHTML = adminShipments
-    .map(s => `<option value="${s.id}">${s.id} • ${s.status} (${s.from_city} → ${s.to_city})</option>`)
-    .join('');
-  populateEditorFromSelected();
+  updateAdminKpis();
+  renderOrderSelectOptions(preferredId);
 }
 
 function populateEditorFromSelected() {
   const id = document.getElementById('e-select-order').value;
   const s = adminShipments.find(x => x.id === id);
-  if (!s) return;
+  const banner = document.getElementById('selected-order-banner');
+
+  if (!s) {
+    if (banner) banner.style.display = 'none';
+    return;
+  }
+
+  if (banner) {
+    banner.style.display = 'flex';
+    document.getElementById('banner-order-id').textContent = `${s.id} • ${s.status}`;
+    document.getElementById('banner-order-route').textContent = `${s.from_city}, ${s.from_country} → ${s.to_city}, ${s.to_country} • ${s.service_type || 'Air Express'}`;
+  }
 
   selectedStatus = s.status;
   document.querySelectorAll('#e-milestone-pills .milestone-btn').forEach(btn => {
@@ -155,16 +264,47 @@ async function unlockAdmin(key) {
   sessionStorage.setItem('ordergo_admin_key', key);
   document.getElementById('admin-gate-card').style.display = 'none';
   document.getElementById('admin-workspace').style.display = 'block';
+  document.getElementById('btn-admin-lock').style.display = 'inline-flex';
   initAdminMap();
   await fetchAdminShipments();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  applyAdminTheme(adminThemeMode);
+  document.getElementById('btn-admin-theme')?.addEventListener('click', cycleAdminTheme);
+
+  const keyInp = document.getElementById('admin-key-input');
+  document.getElementById('btn-toggle-key-vis')?.addEventListener('click', () => {
+    if (!keyInp) return;
+    keyInp.type = keyInp.type === 'password' ? 'text' : 'password';
+  });
+
+  document.getElementById('btn-admin-lock')?.addEventListener('click', () => {
+    sessionStorage.removeItem('ordergo_admin_key');
+    adminKey = '';
+    document.getElementById('admin-workspace').style.display = 'none';
+    document.getElementById('admin-gate-card').style.display = 'block';
+    document.getElementById('btn-admin-lock').style.display = 'none';
+    if (keyInp) keyInp.value = '';
+    showAdminToast('Dispatch console locked');
+  });
+
+  document.querySelectorAll('.admin-seg-btn[data-mobile-panel]').forEach(btn => {
+    btn.addEventListener('click', () => switchAdminMobileTab(btn.dataset.mobilePanel));
+  });
+
   const genId = () => `ORD-${Math.floor(100000000 + Math.random() * 900000000)}`;
   document.getElementById('c-id').value = genId();
   document.getElementById('btn-admin-new-id').addEventListener('click', () => {
     document.getElementById('c-id').value = genId();
   });
+
+  // Set default Estimated Date (+5 days)
+  const estEl = document.getElementById('c-est-date');
+  if (estEl && !estEl.value) {
+    const dt = new Date(Date.now() + 5 * 86400000);
+    estEl.value = dt.toISOString().slice(0, 10);
+  }
 
   window.OrderGOGeo.populateCountryCityPair(
     document.getElementById('c-from-country'),
@@ -186,6 +326,17 @@ document.addEventListener('DOMContentLoaded', () => {
   );
 
   // Delivery Agent Image Upload Preview (Neutral icon until upload)
+  const resetAgentAvatar = () => {
+    uploadedAgentAvatar = null;
+    document.getElementById('c-agent-file').value = '';
+    document.getElementById('c-agent-placeholder').style.display = 'grid';
+    const prevImg = document.getElementById('c-agent-preview');
+    prevImg.src = '';
+    prevImg.style.display = 'none';
+    document.getElementById('btn-clear-agent-photo').style.display = 'none';
+  };
+  document.getElementById('btn-clear-agent-photo')?.addEventListener('click', resetAgentAvatar);
+
   document.getElementById('c-agent-file').addEventListener('change', e => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -203,6 +354,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const prevImg = document.getElementById('c-agent-preview');
         prevImg.src = uploadedAgentAvatar;
         prevImg.style.display = 'block';
+        document.getElementById('btn-clear-agent-photo').style.display = 'inline-flex';
       };
       img.src = reader.result;
     };
@@ -216,8 +368,21 @@ document.addEventListener('DOMContentLoaded', () => {
     unlockAdmin(document.getElementById('admin-key-input').value.trim());
   });
 
+  document.getElementById('e-search-order')?.addEventListener('input', () => renderOrderSelectOptions());
   document.getElementById('e-select-order').addEventListener('change', populateEditorFromSelected);
-  document.getElementById('btn-refresh-list').addEventListener('click', fetchAdminShipments);
+  document.getElementById('btn-refresh-list').addEventListener('click', () => fetchAdminShipments(document.getElementById('e-select-order').value));
+
+  document.getElementById('btn-copy-track-link')?.addEventListener('click', async () => {
+    const id = document.getElementById('e-select-order').value;
+    if (!id) return;
+    const url = `${window.location.origin}/?track=${encodeURIComponent(id)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showAdminToast(`Copied tracking link for ${id}`);
+    } catch {
+      showAdminToast(url);
+    }
+  });
 
   document.querySelectorAll('#e-milestone-pills .milestone-btn').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -249,6 +414,7 @@ document.addEventListener('DOMContentLoaded', () => {
         showAdminToast(data.error || 'Could not calculate route.');
         return;
       }
+      switchAdminMobileTab('control');
       drawPointsOnAdminMap({
         origin: data.originPt,
         current: data.currentPt,
@@ -258,7 +424,8 @@ document.addEventListener('DOMContentLoaded', () => {
         currentLabel: 'Dispatch Hub',
         destLabel: `Destination: ${document.getElementById('c-to-city').value}`,
         distanceKm: data.distance_km,
-        routeMode: data.route_mode
+        routeMode: data.route_mode,
+        serviceType: document.getElementById('c-service').value
       });
       showAdminToast(`Route traced: ${data.distance_km.toLocaleString()} km (${data.distance_miles.toLocaleString()} mi)`);
     } catch {
@@ -307,9 +474,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
       showAdminToast(`Created ${data.shipment.id} • ${data.shipment.distance_km.toLocaleString()} km!`);
       document.getElementById('c-id').value = genId();
-      await fetchAdminShipments();
-      document.getElementById('e-select-order').value = data.shipment.id;
-      populateEditorFromSelected();
+      switchAdminMobileTab('control');
+      await fetchAdminShipments(data.shipment.id);
     } catch {
       showAdminToast('Error creating shipment — check server logs.');
     } finally {
@@ -323,7 +489,7 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     const id = document.getElementById('e-select-order').value;
     if (!id) {
-      showAdminToast('Create a shipment on the left first, then select it here!');
+      showAdminToast('Create a shipment first (+ New Tracking), then select it here!');
       return;
     }
     const btn = document.getElementById('btn-save-progress');
@@ -351,9 +517,7 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
       }
       showAdminToast(`Updated ${id} → ${selectedStatus}`);
-      await fetchAdminShipments();
-      document.getElementById('e-select-order').value = id;
-      populateEditorFromSelected();
+      await fetchAdminShipments(id);
     } catch {
       showAdminToast('Failed to save progress.');
     } finally {
