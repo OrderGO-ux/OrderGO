@@ -426,7 +426,7 @@
 
   <!-- FLOATING GLASSIC CHAT ICON (BOTTOM RIGHT) -->
   <div class="floating-chat-wrap">
-    <span id="chat-unread-dot" class="chat-unread-dot">1</span>
+    <span id="chat-unread-dot" class="chat-unread-dot" style="display:none;">0</span>
     <button id="floating-chat-btn" type="button" class="glass-surface floating-chat-btn" data-radius="999" data-blur="11" data-distortion="-130" aria-label="Open Customer Service Chat">
       <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
       <span class="glass-surface__sheen" aria-hidden="true"></span>
@@ -471,6 +471,7 @@
           <span class="pulse-dot"></span>
           <span id="map-live-label">Tracing Route</span>
         </div>
+        <div id="map-eta-pill" class="map-eta-pill" style="display:none;"></div>
         <button id="btn-expand-map" type="button" class="map-expand-btn">Expand Map</button>
       </div>
 

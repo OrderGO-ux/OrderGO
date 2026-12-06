@@ -87,10 +87,10 @@ function applyTheme(mode) {
 }
 
 function cycleHeaderTheme() {
-  const order = ['auto', 'dark', 'light'];
-  const next = order[(order.indexOf(themeMode) + 1) % order.length];
+  const currentResolved = resolveEffectiveTheme(themeMode);
+  const next = currentResolved === 'dark' ? 'light' : 'dark';
   applyTheme(next);
-  showToast(next === 'auto' ? `Theme: Auto (${resolveEffectiveTheme('auto')})` : `Theme: ${next.toUpperCase()} Glass`);
+  showToast(`Theme switched to ${next === 'dark' ? 'Dark' : 'Light'} Glass`);
 }
 
 /* =========================================================
@@ -161,6 +161,71 @@ function getBadgeClass(status) {
   if (status === 'Label Created') return 'status-badge--packed';
   if (status === 'Shipment Received') return 'status-badge--shipped';
   return 'status-badge--transit';
+}
+
+let liveMoveTimer = null;
+
+function stopLiveVehicleTimer() {
+  if (liveMoveTimer) {
+    clearInterval(liveMoveTimer);
+    liveMoveTimer = null;
+  }
+}
+
+function calcKmBetween(p1, p2) {
+  const toRad = d => (d * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(p2[0] - p1[0]);
+  const dLng = toRad(p2[1] - p1[1]);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(p1[0])) * Math.cos(toRad(p2[0])) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function getVehicleMeta(serviceType = '') {
+  const s = serviceType.toLowerCase();
+  if (s.includes('ocean') || s.includes('ship') || s.includes('sea')) {
+    return {
+      label: 'Ocean Ship',
+      speedKmh: 38,
+      svg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M12 10v4"/><path d="M12 2v3"/></svg>`
+    };
+  }
+  if (s.includes('ground') || s.includes('truck') || s.includes('road')) {
+    return {
+      label: 'Express Truck',
+      speedKmh: 78,
+      svg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>`
+    };
+  }
+  return {
+    label: 'Air Express',
+    speedKmh: 820,
+    svg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>`
+  };
+}
+
+function interpolateRoute(coords, t) {
+  if (!Array.isArray(coords) || coords.length < 2) return coords?.[0] || [0, 0];
+  const clamped = Math.max(0, Math.min(1, t));
+  const exactIdx = clamped * (coords.length - 1);
+  const i0 = Math.floor(exactIdx);
+  const i1 = Math.min(coords.length - 1, i0 + 1);
+  const f = exactIdx - i0;
+  return [
+    coords[i0][0] + (coords[i1][0] - coords[i0][0]) * f,
+    coords[i0][1] + (coords[i1][1] - coords[i0][1]) * f
+  ];
+}
+
+function formatEtaDuration(hoursFloat) {
+  if (hoursFloat <= 0.05) return 'Arriving now';
+  const totalMins = Math.round(hoursFloat * 60);
+  const days = Math.floor(totalMins / (60 * 24));
+  const hrs = Math.floor((totalMins % (60 * 24)) / 60);
+  const mins = totalMins % 60;
+  if (days > 0) return `${days}d ${hrs}h left`;
+  if (hrs > 0) return `${hrs}h ${mins}m left`;
+  return `${mins}m left`;
 }
 
 async function lookupAndOpenTrackingDrawer(orderId) {
@@ -249,8 +314,9 @@ async function lookupAndOpenTrackingDrawer(orderId) {
     document.getElementById('hero-btn-track-number').textContent = s.id;
     document.getElementById('tracking-drawer').classList.add('open');
 
-    // Render Large Map with Realistic Traced Route
+    // Render Large Map with Realistic Traced Route & Live Moving Vehicle
     ensureMap();
+    stopLiveVehicleTimer();
     setTimeout(() => {
       if (!mapInstance || !routeLayerGroup) return;
       mapInstance.invalidateSize();
@@ -259,12 +325,9 @@ async function lookupAndOpenTrackingDrawer(orderId) {
       const origin = [s.origin_lat, s.origin_lng];
       const current = [s.current_lat, s.current_lng];
       const dest = [s.dest_lat, s.dest_lng];
+      const fullRoute = Array.isArray(s.route_coords) && s.route_coords.length > 1 ? s.route_coords : [origin, current, dest];
 
-      if (Array.isArray(s.route_coords) && s.route_coords.length > 1) {
-        L.polyline(s.route_coords, { color: '#f97316', weight: 4.5, opacity: 0.92 }).addTo(routeLayerGroup);
-      } else {
-        L.polyline([origin, current, dest], { color: '#f97316', weight: 4, dashArray: '7, 8' }).addTo(routeLayerGroup);
-      }
+      L.polyline(fullRoute, { color: 'rgba(249, 115, 22, 0.38)', weight: 4, dashArray: '6, 8' }).addTo(routeLayerGroup);
 
       L.circleMarker(origin, { radius: 7, color: '#7c3aed', fillColor: '#7c3aed', fillOpacity: 1 })
         .bindTooltip(`Origin: ${s.from_city}`)
@@ -273,17 +336,56 @@ async function lookupAndOpenTrackingDrawer(orderId) {
         .bindTooltip(`Destination: ${s.to_city}`)
         .addTo(routeLayerGroup);
 
-      const pulseIcon = L.divIcon({
+      const vehicle = getVehicleMeta(s.service_type);
+      const vehicleIcon = L.divIcon({
         className: '',
-        html: `<div style="width:18px;height:18px;border-radius:50%;background:#f97316;border:3px solid #fff;box-shadow:0 0 20px #f97316;"></div>`,
-        iconSize: [18, 18],
-        iconAnchor: [9, 9]
+        html: `<div class="live-vehicle-pin" title="${vehicle.label}">${vehicle.svg}</div>`,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17]
       });
-      L.marker(current, { icon: pulseIcon })
-        .bindTooltip(`Live Location: ${s.current_city || s.from_city} (${s.status})`)
+
+      const baseFractions = [0.02, 0.22, 0.52, 0.84, 1.0];
+      const baseFraction = baseFractions[stepIdx] ?? 0.2;
+      const nextStopFraction = baseFractions[Math.min(4, stepIdx + 1)] ?? 1.0;
+
+      // Subtle real-time progress between current milestone and next based on elapsed time
+      const updatedMs = s.updated_at ? new Date(s.updated_at).getTime() : Date.now();
+      const elapsedHrs = Math.max(0, (Date.now() - updatedMs) / 3600000);
+      let liveT = stepIdx >= 4 ? 1.0 : Math.min(nextStopFraction - 0.03, baseFraction + Math.min(0.18, elapsedHrs * 0.02));
+      let livePos = stepIdx >= 4 ? dest : interpolateRoute(fullRoute, liveT);
+
+      const traveledLine = L.polyline([origin, livePos], { color: '#f97316', weight: 4.5 }).addTo(routeLayerGroup);
+      const vehicleMarker = L.marker(livePos, { icon: vehicleIcon })
+        .bindTooltip(`${vehicle.label} • ${s.status}`)
         .addTo(routeLayerGroup);
 
-      mapInstance.fitBounds(L.latLngBounds([origin, current, dest]), { padding: [44, 44] });
+      const etaPill = document.getElementById('map-eta-pill');
+      const updateEtaHud = () => {
+        if (!etaPill) return;
+        const remKm = stepIdx >= 4 ? 0 : Math.round(calcKmBetween(livePos, dest));
+        const remMi = Math.round(remKm * 0.621371);
+        const etaStr = stepIdx >= 4 ? 'Delivered' : formatEtaDuration(remKm / vehicle.speedKmh);
+        etaPill.style.display = 'flex';
+        etaPill.innerHTML = `<span>${vehicle.label}</span><span>•</span><span>${remKm.toLocaleString()} km (${remMi.toLocaleString()} mi) left</span><span>•</span><span style="color:#fdba74;">${etaStr}</span>`;
+      };
+      updateEtaHud();
+
+      if (stepIdx < 4) {
+        liveMoveTimer = setInterval(() => {
+          if (!document.getElementById('tracking-drawer').classList.contains('open')) {
+            stopLiveVehicleTimer();
+            return;
+          }
+          liveT = Math.min(nextStopFraction - 0.015, liveT + 0.0025);
+          livePos = interpolateRoute(fullRoute, liveT);
+          vehicleMarker.setLatLng(livePos);
+          const sliceIdx = Math.max(1, Math.floor(liveT * fullRoute.length));
+          traveledLine.setLatLngs([...fullRoute.slice(0, sliceIdx), livePos]);
+          updateEtaHud();
+        }, 1800);
+      }
+
+      mapInstance.fitBounds(L.latLngBounds([origin, livePos, dest]), { padding: [46, 46] });
     }, 150);
   } catch (err) {
     showToast('Unable to connect to tracking server.');
@@ -411,6 +513,36 @@ function appendChatMessageToUI(sender, text) {
   });
 }
 
+const STORAGE_READ_COUNT_KEY = 'ordergo_read_agent_msgs_v3';
+let knownAgentMsgs = 0;
+
+function isChatCurrentlyOpen() {
+  const modalOpen = document.getElementById('chat-modal')?.classList.contains('open');
+  const tabChatActive =
+    document.getElementById('account-shell')?.classList.contains('active') &&
+    document.getElementById('tab-chat')?.classList.contains('active');
+  return Boolean(modalOpen || tabChatActive);
+}
+
+function updateUnreadBadge() {
+  const dot = document.getElementById('chat-unread-dot');
+  if (!dot) return;
+  const readCount = parseInt(localStorage.getItem(STORAGE_READ_COUNT_KEY) || '0', 10);
+  const unread = Math.max(0, knownAgentMsgs - readCount);
+  if (unread > 0 && !isChatCurrentlyOpen()) {
+    dot.textContent = unread > 9 ? '9+' : String(unread);
+    dot.style.display = 'grid';
+  } else {
+    dot.style.display = 'none';
+  }
+}
+
+function markChatRead() {
+  localStorage.setItem(STORAGE_READ_COUNT_KEY, String(knownAgentMsgs));
+  const dot = document.getElementById('chat-unread-dot');
+  if (dot) dot.style.display = 'none';
+}
+
 async function loadSupportHistory() {
   if (!authToken) return;
   try {
@@ -420,9 +552,13 @@ async function loadSupportHistory() {
       if (!box) return;
       box.innerHTML = `<div class="chat-bubble bot">Connected! Messages route to <strong>customersupportordergo@gmail.com</strong> &amp; Telegram Dispatch.</div>`;
     });
-    (data.messages || []).forEach(m => {
+    const list = data.messages || [];
+    knownAgentMsgs = list.filter(m => m.sender === 'agent').length;
+    list.forEach(m => {
       appendChatMessageToUI(m.sender, m.sender === 'agent' ? `${m.sender_label}: ${m.body}` : m.body);
     });
+    if (isChatCurrentlyOpen()) markChatRead();
+    else updateUnreadBadge();
   } catch {
     // ignore
   }
@@ -433,7 +569,10 @@ function connectSupportStream() {
   sseSource = new EventSource(`/api/support/stream?token=${encodeURIComponent(authToken)}`);
   sseSource.onmessage = event => {
     const msg = JSON.parse(event.data);
+    knownAgentMsgs += 1;
     appendChatMessageToUI('agent', `${msg.sender_label}: ${msg.body}`);
+    if (isChatCurrentlyOpen()) markChatRead();
+    else updateUnreadBadge();
     showToast(`New message from ${msg.sender_label}`);
   };
 }
@@ -498,10 +637,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Drawer Close & Expand Map
   document.getElementById('btn-close-drawer').addEventListener('click', () => {
+    stopLiveVehicleTimer();
     document.getElementById('tracking-drawer').classList.remove('open');
   });
   document.getElementById('tracking-drawer').addEventListener('click', e => {
-    if (e.target.id === 'tracking-drawer') e.currentTarget.classList.remove('open');
+    if (e.target.id === 'tracking-drawer') {
+      stopLiveVehicleTimer();
+      e.currentTarget.classList.remove('open');
+    }
   });
   document.getElementById('btn-expand-map').addEventListener('click', () => {
     const panel = document.getElementById('tracking-drawer-panel');
@@ -710,6 +853,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const target = btn.dataset.acctTab;
       document.querySelectorAll('.bottom-tab-btn').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.acct-tab-panel').forEach(p => p.classList.toggle('active', p.id === `tab-${target}`));
+      if (target === 'chat') markChatRead();
     });
   });
 
@@ -717,7 +861,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const openChatModal = () => {
     requireSignedInForChat(() => {
       document.getElementById('chat-active-order-tag').textContent = activeOrderId || 'General';
-      document.getElementById('chat-unread-dot').style.display = 'none';
+      markChatRead();
       document.getElementById('chat-modal').classList.add('open');
     });
   };

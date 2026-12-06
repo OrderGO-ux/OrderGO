@@ -47,7 +47,18 @@ function calcHaversineKm(p1, p2) {
   return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-function drawPointsOnAdminMap({ origin, current, dest, routeCoords, originLabel, currentLabel, destLabel, distanceKm, routeMode }) {
+function getAdminVehicleSvg(serviceType = '') {
+  const s = serviceType.toLowerCase();
+  if (s.includes('ocean') || s.includes('ship') || s.includes('sea')) {
+    return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.9.94 5.34 2.81 7.76"/><path d="M19 13V7a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v6"/><path d="M12 10v4"/></svg>`;
+  }
+  if (s.includes('ground') || s.includes('truck') || s.includes('road')) {
+    return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>`;
+  }
+  return `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>`;
+}
+
+function drawPointsOnAdminMap({ origin, current, dest, routeCoords, originLabel, currentLabel, destLabel, distanceKm, routeMode, serviceType }) {
   initAdminMap();
   if (!adminMap || !adminRouteLayer) return;
   adminRouteLayer.clearLayers();
@@ -64,7 +75,15 @@ function drawPointsOnAdminMap({ origin, current, dest, routeCoords, originLabel,
   L.circleMarker(dest, { radius: 7, color: '#22c55e', fillColor: '#22c55e', fillOpacity: 1 })
     .bindTooltip(destLabel || 'Destination')
     .addTo(adminRouteLayer);
-  L.circleMarker(current, { radius: 8, color: '#ffffff', fillColor: '#f97316', fillOpacity: 1 })
+
+  const svg = getAdminVehicleSvg(serviceType || document.getElementById('c-service')?.value || '');
+  const vehicleIcon = L.divIcon({
+    className: '',
+    html: `<div class="live-vehicle-pin">${svg}</div>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17]
+  });
+  L.marker(current, { icon: vehicleIcon })
     .bindTooltip(currentLabel || 'Current Checkpoint')
     .addTo(adminRouteLayer);
 
@@ -73,7 +92,7 @@ function drawPointsOnAdminMap({ origin, current, dest, routeCoords, originLabel,
   document.getElementById('admin-distance-badge').textContent = `Distance: ${km.toLocaleString()} km (${mi.toLocaleString()} mi)`;
   if (routeMode) document.getElementById('admin-route-mode').textContent = routeMode;
 
-  adminMap.fitBounds(L.latLngBounds([origin, current, dest]), { padding: [38, 38] });
+  adminMap.fitBounds(L.latLngBounds([origin, current, dest]), { padding: [42, 42] });
   setTimeout(() => adminMap.invalidateSize(), 120);
 }
 
@@ -87,7 +106,8 @@ function drawAdminRoute(shipment) {
     originLabel: `Origin: ${shipment.from_city}`,
     currentLabel: `Current: ${shipment.current_city || shipment.from_city} (${shipment.status})`,
     destLabel: `Destination: ${shipment.to_city}`,
-    distanceKm: shipment.distance_km
+    distanceKm: shipment.distance_km,
+    serviceType: shipment.service_type
   });
 }
 

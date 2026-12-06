@@ -721,6 +721,10 @@ a {
   transition: max-width 0.25s ease;
 }
 
+.tracking-drawer-panel > * {
+  flex-shrink: 0;
+}
+
 .tracking-drawer-panel.map-expanded {
   max-width: 960px;
 }
@@ -742,7 +746,9 @@ a {
 
 .map-frame {
   position: relative;
-  height: 340px;
+  height: 320px;
+  min-height: 310px;
+  flex-shrink: 0;
   border-radius: 20px;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
@@ -750,7 +756,7 @@ a {
 }
 
 .tracking-drawer-panel.map-expanded .map-frame {
-  height: 540px;
+  height: 520px;
 }
 
 .map-expand-btn {
@@ -899,7 +905,7 @@ a {
   color: #0284c7;
 }
 
-/* 4-Step Progress Bar */
+/* 4/5-Step Progress Bar */
 .stepper-track {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -907,20 +913,24 @@ a {
   padding-top: 6px;
 }
 
+.stepper-track.stepper-5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
 .stepper-line-bg {
   position: absolute;
   top: 15px;
-  left: 12%;
-  right: 12%;
+  left: 10%;
+  right: 10%;
   border-top: 2px dashed var(--border-subtle);
 }
 
 .stepper-line-fill {
   position: absolute;
   top: 15px;
-  left: 12%;
+  left: 10%;
   height: 2px;
-  background: var(--orange);
+  background: linear-gradient(90deg, var(--orange), #fb923c);
   transition: width 0.4s ease;
 }
 
@@ -956,6 +966,51 @@ a {
 .step-node.active .step-dot {
   border-color: var(--orange);
   background: var(--orange-soft);
+}
+
+.step-node.active .step-dot {
+  animation: radarTick 1.35s ease-in-out infinite;
+}
+
+@keyframes radarTick {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.72);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(249, 115, 22, 0);
+    transform: scale(1.14);
+  }
+}
+
+.live-vehicle-pin {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f97316, #ea580c);
+  border: 2.5px solid #ffffff;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 0 6px rgba(249, 115, 22, 0.28), 0 6px 16px rgba(0, 0, 0, 0.45);
+  animation: radarTick 1.6s ease-in-out infinite;
+}
+
+.map-eta-pill {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  z-index: 400;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(14, 10, 26, 0.88);
+  border: 1px solid rgba(249, 115, 22, 0.45);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .step-node.done .step-dot::after,
