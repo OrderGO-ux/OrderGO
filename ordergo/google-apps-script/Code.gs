@@ -4,12 +4,16 @@
 
 function doPost(e) {
   var data = JSON.parse(e.postData.contents);
-  MailApp.sendEmail({
+  var payload = {
     to: data.to,
     subject: data.subject,
+    body: data.text || data.subject,
     htmlBody: data.html,
-    name: "OrderGO Int'l Express",
-    replyTo: data.replyTo || "customersupportordergo@gmail.com"
-  });
+    name: data.fromName || "OrderGO Int'l Express"
+  };
+  if (data.replyTo) {
+    payload.replyTo = data.replyTo;
+  }
+  MailApp.sendEmail(payload);
   return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
 }

@@ -773,6 +773,49 @@ a {
   font-weight: 700;
 }
 
+.map-sound-btn {
+  position: absolute;
+  top: 10px;
+  right: 100px;
+  z-index: 400;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(16, 12, 28, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.map-sound-btn.active {
+  background: rgba(249, 115, 22, 0.92);
+  border-color: #fff;
+  color: #fff;
+}
+
+.vehicle-rotator {
+  display: grid;
+  place-items: center;
+  transition: transform 0.35s linear;
+}
+
+.est-countdown-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--orange-soft);
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  color: var(--orange);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
 .dash-section-card {
   padding: 14px;
   border-radius: 16px;
@@ -1477,6 +1520,9 @@ body:has(.modal-backdrop.open) .floating-chat-btn {
 /* Searchable Glassic Country & City Dropdown Container */
 .picker-trigger-btn {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: space-between;

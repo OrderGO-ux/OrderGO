@@ -276,6 +276,27 @@ window.OrderGOGeo = (() => {
       });
     });
 
+    countrySelect._setGeoValue = async (targetCountry, targetCity) => {
+      const list = countriesList.length ? countriesList : await loadCountriesAndCities();
+      if (!list.length) return;
+      const match =
+        list.find(c => c.name.toLowerCase() === String(targetCountry || '').toLowerCase()) || list[0];
+      countrySelect.value = match.name;
+      setCities(match.cities || [match.name]);
+      const full = await fetchFullCitiesForCountry(match.name, match.cities || []);
+      if (countrySelect.value === match.name) {
+        if (targetCity && !full.some(c => c.toLowerCase() === String(targetCity).toLowerCase())) {
+          full.unshift(targetCity);
+        }
+        setCities(full);
+        if (targetCity) {
+          const exactCity = full.find(c => c.toLowerCase() === String(targetCity).toLowerCase()) || targetCity;
+          citySelect.value = exactCity;
+          updateTriggers();
+        }
+      }
+    };
+
     countryBtn.addEventListener('click', () => {
       openPicker({
         mode: 'country',

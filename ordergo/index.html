@@ -472,6 +472,7 @@
           <span id="map-live-label">Tracing Route</span>
         </div>
         <div id="map-eta-pill" class="map-eta-pill" style="display:none;"></div>
+        <button id="btn-map-sound" type="button" class="map-sound-btn active" aria-label="Toggle Radar Beep Sound">Ping: On</button>
         <button id="btn-expand-map" type="button" class="map-expand-btn">Expand Map</button>
       </div>
 
@@ -508,11 +509,12 @@
 
       <!-- 4. ESTIMATED DELIVERY DATE & 6. SHIPMENT DETAILS -->
       <div class="dash-section-card">
-        <div class="dash-section-title">Estimated Delivery Date &amp; Shipment Details</div>
+        <div class="dash-section-title">Estimated Delivery Date &amp; Time</div>
         <div class="details-grid-3">
           <div>
-            <small class="card-meta-lbl">Estimated Delivery</small>
-            <strong id="drawer-est-date" style="font-size:12.5px;color:var(--orange);">—</strong>
+            <small class="card-meta-lbl">Estimated Arrival</small>
+            <strong id="drawer-est-date" style="font-size:12px;color:var(--orange);display:block;">—</strong>
+            <span id="drawer-est-countdown" class="est-countdown-pill" style="display:none;"></span>
           </div>
           <div>
             <small class="card-meta-lbl">Weight / Size</small>

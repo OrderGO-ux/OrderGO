@@ -10,6 +10,11 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <link rel="stylesheet" href="styles.css" />
   <style>
+    body, .admin-wrap, .admin-container {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+
     .admin-header-bar {
       position: sticky;
       top: 10px;
@@ -17,6 +22,7 @@
       right: auto;
       margin: 10px auto 0;
       padding: 0 12px;
+      width: 100%;
       max-width: 1200px;
       z-index: 900;
     }
@@ -40,17 +46,22 @@
     }
 
     .admin-wrap {
-      padding: 18px 0 72px;
+      padding: 14px 0 64px;
     }
     .admin-container {
+      width: 100%;
       max-width: 1200px;
+      padding: 0 12px;
+    }
+    @media (min-width: 640px) {
+      .admin-container { padding: 0 18px; }
     }
 
     /* Gate Card */
     .admin-gate-card {
       max-width: 440px;
-      margin: 32px auto;
-      padding: 24px 20px;
+      margin: 28px auto;
+      padding: 22px 18px;
     }
     .admin-gate-icon {
       width: 52px;
@@ -67,9 +78,12 @@
       position: relative;
       display: flex;
       align-items: center;
+      width: 100%;
+      min-width: 0;
     }
     .key-input-wrap input {
       width: 100%;
+      min-width: 0;
       padding-right: 44px;
     }
     .btn-eye-toggle {
@@ -86,13 +100,13 @@
     /* Pro KPI Bar */
     .admin-kpi-strip {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     @media (min-width: 720px) {
       .admin-kpi-strip {
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 12px;
         margin-bottom: 18px;
       }
@@ -101,21 +115,22 @@
       background: var(--bg-card);
       border: 1px solid var(--border-subtle);
       border-radius: 18px;
-      padding: 12px 14px;
+      padding: 12px 13px;
       box-shadow: var(--shadow-lg);
       display: flex;
       flex-direction: column;
       gap: 2px;
+      min-width: 0;
     }
     .admin-kpi-lbl {
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       color: var(--text-muted);
       text-transform: uppercase;
       letter-spacing: 0.05em;
     }
     .admin-kpi-val {
-      font-size: 1.4rem;
+      font-size: 1.35rem;
       font-weight: 800;
       color: var(--text-primary);
       line-height: 1.2;
@@ -125,7 +140,7 @@
     /* Mobile Segment Switcher */
     .admin-mobile-tabs {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 6px;
       padding: 5px;
       border-radius: 16px;
@@ -135,13 +150,14 @@
       box-shadow: var(--shadow-lg);
     }
     .admin-seg-btn {
-      padding: 10px 12px;
+      padding: 10px 8px;
       border-radius: 12px;
       font-size: 12.5px;
       font-weight: 800;
       color: var(--text-secondary);
       text-align: center;
       transition: all 0.2s ease;
+      min-width: 0;
     }
     .admin-seg-btn.active {
       background: linear-gradient(135deg, var(--orange), #ea580c);
@@ -152,12 +168,13 @@
       .admin-mobile-tabs { display: none; }
     }
 
-    /* Main Workspace Grid */
+    /* Main Workspace Grid — strictly minmax(0, 1fr) to prevent mobile right overflow */
     .admin-grid {
       display: grid;
-      grid-template-columns: 1fr;
-      gap: 18px;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
       align-items: start;
+      width: 100%;
     }
     @media (max-width: 959px) {
       .admin-panel-col { display: none; }
@@ -165,21 +182,43 @@
     }
     @media (min-width: 960px) {
       .admin-grid {
-        grid-template-columns: 1.02fr 1.18fr;
+        grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.18fr);
         gap: 20px;
       }
       .admin-panel-col { display: block !important; }
     }
 
+    .admin-panel-col,
+    .admin-card,
+    .admin-section-box,
+    .form-stack,
+    .form-field,
+    .selected-order-banner {
+      min-width: 0;
+      max-width: 100%;
+    }
+
     .admin-card {
       background: var(--bg-card);
       border: 1px solid var(--border-subtle);
-      border-radius: 24px;
-      padding: 18px;
+      border-radius: 22px;
+      padding: 15px 14px;
       box-shadow: var(--shadow-lg);
+      overflow: hidden;
     }
     @media (min-width: 640px) {
-      .admin-card { padding: 22px; }
+      .admin-card {
+        border-radius: 24px;
+        padding: 22px;
+      }
+    }
+
+    .admin-card .form-field input,
+    .admin-card .form-field select {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      text-overflow: ellipsis;
     }
 
     .admin-card-head {
@@ -187,22 +226,22 @@
       justify-content: space-between;
       align-items: center;
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .admin-card-head h2 {
-      font-size: 1.12rem;
+      font-size: 1.08rem;
       font-weight: 800;
       letter-spacing: -0.01em;
     }
 
     .admin-section-box {
-      padding: 13px;
+      padding: 12px;
       border-radius: 16px;
       background: var(--bg-card-inner);
       border: 1px solid var(--border-subtle);
     }
     .admin-section-title {
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 800;
       color: var(--orange);
       text-transform: uppercase;
@@ -212,12 +251,12 @@
     /* Mobile-First Form Grids */
     .admin-grid-2 {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: 10px;
     }
     @media (min-width: 560px) {
       .admin-grid-2 {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
     }
 
@@ -225,6 +264,10 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .country-select-row > * {
       min-width: 0;
     }
     .country-select-row select {
@@ -238,6 +281,29 @@
       border-radius: 4px;
       border: 1px solid var(--border-subtle);
       flex-shrink: 0;
+    }
+
+    /* ETA Quick Presets */
+    .eta-preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .eta-preset-chip {
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-subtle);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+    .eta-preset-chip:hover,
+    .eta-preset-chip:active {
+      border-color: var(--orange);
+      color: var(--orange);
+      background: var(--orange-soft);
     }
 
     /* Styled Courier Avatar Uploader */
@@ -255,8 +321,8 @@
       flex-wrap: wrap;
     }
     .agent-preview-img {
-      width: 54px;
-      height: 54px;
+      width: 52px;
+      height: 52px;
       border-radius: 50%;
       object-fit: cover;
       object-position: center top;
@@ -270,17 +336,18 @@
       align-items: center;
       gap: 8px;
       flex: 1;
+      min-width: 0;
     }
     .btn-upload-pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 9px 14px;
+      padding: 9px 13px;
       border-radius: 12px;
       background: var(--orange-soft);
       border: 1px solid rgba(249, 115, 22, 0.4);
       color: var(--orange);
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 700;
       cursor: pointer;
     }
@@ -292,9 +359,7 @@
       gap: 8px;
     }
     @media (min-width: 520px) {
-      .admin-action-row {
-        flex-direction: row;
-      }
+      .admin-action-row { flex-direction: row; }
     }
     .btn-secondary-admin {
       padding: 12px 14px;
@@ -309,14 +374,14 @@
 
     /* Shipment Selector Summary Banner */
     .selected-order-banner {
-      padding: 11px 13px;
+      padding: 11px 12px;
       border-radius: 14px;
       background: var(--bg-card-inner);
       border: 1px solid var(--border-subtle);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
       margin-bottom: 12px;
     }
@@ -325,6 +390,7 @@
       flex-direction: column;
       gap: 2px;
       min-width: 0;
+      flex: 1;
     }
     .selected-order-meta strong {
       font-size: 13px;
@@ -339,16 +405,17 @@
     /* 5-Stage Milestone Pills */
     .milestone-pills {
       display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 7px;
+      width: 100%;
     }
     @media (min-width: 520px) {
       .milestone-pills {
-        grid-template-columns: repeat(3, 1fr);
+        grid-template-columns: repeat(3, minmax(0, 1fr));
       }
     }
     .milestone-btn {
-      padding: 9px 10px;
+      padding: 9px 7px;
       border-radius: 12px;
       font-size: 11.5px;
       font-weight: 700;
@@ -356,6 +423,10 @@
       border: 1px solid var(--border-subtle);
       text-align: center;
       transition: all 0.18s ease;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .milestone-btn.active {
       background: linear-gradient(135deg, var(--orange), #ea580c);
@@ -364,7 +435,6 @@
       box-shadow: 0 4px 14px rgba(249, 115, 22, 0.34);
     }
 
-    /* Theme-aware select options */
     select option {
       background: var(--bg-card);
       color: var(--text-primary);
@@ -375,18 +445,20 @@
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 8px;
-      padding: 10px 13px;
+      gap: 6px;
+      padding: 10px 12px;
       border-radius: 14px;
       background: var(--bg-card-inner);
       border: 1px solid var(--border-subtle);
-      margin-top: 14px;
+      margin-top: 12px;
       font-size: 12px;
       font-weight: 700;
     }
 
     .admin-map-box {
-      height: 290px;
+      width: 100%;
+      max-width: 100%;
+      height: 270px;
       border-radius: 18px;
       overflow: hidden;
       border: 1px solid var(--border-subtle);
@@ -441,9 +513,9 @@
           <path d="m9 12 2 2 4-4"/>
         </svg>
       </div>
-      <h1 style="font-size:1.35rem;font-weight:800;margin-bottom:6px;">OrderGO Dispatch Console</h1>
+      <h1 style="font-size:1.3rem;font-weight:800;margin-bottom:6px;">OrderGO Dispatch Console</h1>
       <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:16px;line-height:1.5;">
-        Enter your <code>ADMIN_ACCESS_KEY</code> to generate tracking IDs, manage courier routing, and push real-time map checkpoints.
+        Enter your <code>ADMIN_ACCESS_KEY</code> to generate tracking IDs, set live arrival schedules, and push real-time checkpoints.
       </p>
       <form id="admin-login-form" class="form-stack">
         <div class="form-field">
@@ -481,7 +553,7 @@
         </div>
       </div>
 
-      <!-- Mobile Tab Switcher (Desktop shows both columns) -->
+      <!-- Mobile Tab Switcher -->
       <div class="admin-mobile-tabs" role="tablist" aria-label="Dispatch Views">
         <button type="button" class="admin-seg-btn active" data-mobile-panel="control">Live Map &amp; Control</button>
         <button type="button" class="admin-seg-btn" data-mobile-panel="create">+ New Tracking</button>
@@ -551,7 +623,7 @@
               </div>
             </div>
 
-            <!-- Freight Specs -->
+            <!-- Freight Specs & Estimated Arrival Date/Time -->
             <div class="admin-grid-2">
               <div class="form-field">
                 <label for="c-weight">Weight</label>
@@ -572,8 +644,15 @@
                 </select>
               </div>
               <div class="form-field">
-                <label for="c-est-date">Estimated Delivery Date</label>
-                <input id="c-est-date" type="date" required />
+                <label for="c-est-date">Estimated Arrival Date &amp; Time</label>
+                <input id="c-est-date" type="datetime-local" required />
+                <div class="eta-preset-row">
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="15">+15m</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="60">+1h</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="360">+6h</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="1440">+1d</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="4320">+3d</button>
+                </div>
               </div>
             </div>
 
@@ -636,7 +715,7 @@
               <strong id="banner-order-id">ORD-...</strong>
               <span id="banner-order-route">Origin → Destination</span>
             </div>
-            <button id="btn-copy-track-link" type="button" class="btn-glass-login">Copy Track Link</button>
+            <button id="btn-copy-track-link" type="button" class="btn-glass-login">Copy Link</button>
           </div>
 
           <form id="admin-edit-form" class="form-stack">
@@ -653,6 +732,23 @@
 
             <div class="admin-grid-2">
               <div class="form-field">
+                <label for="e-est-date">Estimated Arrival Date &amp; Time</label>
+                <input id="e-est-date" type="datetime-local" />
+                <div class="eta-preset-row">
+                  <button type="button" class="eta-preset-chip" data-eta-target="e-est-date" data-eta-mins="5">+5m</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="e-est-date" data-eta-mins="30">+30m</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="e-est-date" data-eta-mins="120">+2h</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="e-est-date" data-eta-mins="1440">+1d</button>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="e-cur-addr">Current Hub / Checkpoint Address</label>
+                <input id="e-cur-addr" type="text" placeholder="Current street, airport or sorting hub" />
+              </div>
+            </div>
+
+            <div class="admin-grid-2">
+              <div class="form-field">
                 <label for="e-cur-country">Current Checkpoint Country</label>
                 <div class="country-select-row">
                   <img id="e-cur-flag" class="flag-preview" alt="" />
@@ -663,11 +759,6 @@
                 <label for="e-cur-city">Current Checkpoint City</label>
                 <select id="e-cur-city"></select>
               </div>
-            </div>
-
-            <div class="form-field">
-              <label for="e-cur-addr">Current Hub / Checkpoint Address (Traces on Map)</label>
-              <input id="e-cur-addr" type="text" placeholder="Current street, airport or sorting hub" />
             </div>
 
             <div class="admin-grid-2">
@@ -691,11 +782,12 @@
 
           <div class="distance-pill-bar">
             <span id="admin-distance-badge" style="color:var(--orange);">Distance: Ready to trace</span>
-            <span id="admin-route-mode" style="color:var(--text-secondary);">Street &amp; Air Map</span>
+            <span id="admin-route-mode" style="color:var(--text-secondary);">Live Map</span>
           </div>
 
           <div class="admin-map-box">
             <div id="admin-map"></div>
+            <div id="admin-map-eta-pill" class="map-eta-pill" style="display:none;"></div>
           </div>
         </div>
       </div>

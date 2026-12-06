@@ -181,6 +181,98 @@ function calcKmBetween(p1, p2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+let mapSoundEnabled = localStorage.getItem('ordergo_map_sound_v1') !== 'off';
+let radarAudioCtx = null;
+
+function playRadarPing(isArrival = false) {
+  if (!mapSoundEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!radarAudioCtx) radarAudioCtx = new AudioCtx();
+    if (radarAudioCtx.state === 'suspended') {
+      radarAudioCtx.resume().catch(() => {});
+    }
+    const now = radarAudioCtx.currentTime;
+    const playTone = (freq, start, dur, vol) => {
+      const osc = radarAudioCtx.createOscillator();
+      const gain = radarAudioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(vol, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      osc.connect(gain);
+      gain.connect(radarAudioCtx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.02);
+    };
+    if (isArrival) {
+      playTone(660, now, 0.16, 0.055);
+      playTone(880, now + 0.14, 0.24, 0.06);
+    } else {
+      playTone(840, now, 0.09, 0.028);
+    }
+  } catch {
+    // ignore autoplay restriction until user clicks
+  }
+}
+
+function parseEstMs(estStr) {
+  if (!estStr) return null;
+  const raw = String(estStr).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const ms = new Date(`${raw}T23:59:59`).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (/^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}/.test(raw) || /Z$|[+-]\d{2}:\d{2}$/.test(raw)) {
+    const ms = new Date(raw).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+function formatEstDateDisplay(estStr) {
+  const ms = parseEstMs(estStr);
+  if (!ms) return estStr || '—';
+  return new Date(ms).toLocaleString([], {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+function formatLiveCountdown(diffMs) {
+  if (diffMs <= 0) return 'Arriving now';
+  const sec = Math.floor(diffMs / 1000);
+  const d = Math.floor(sec / 86400);
+  const h = Math.floor((sec % 86400) / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  const pad = n => String(n).padStart(2, '0');
+  if (d > 0) return `${d}d ${pad(h)}h ${pad(m)}m left`;
+  return `${pad(h)}:${pad(m)}:${pad(s)} left`;
+}
+
+function calcHeadingTransform(serviceType = '', fromPt, toPt) {
+  const s = serviceType.toLowerCase();
+  const midLat = ((fromPt[0] + toPt[0]) / 2) * (Math.PI / 180);
+  const dx = (toPt[1] - fromPt[1]) * Math.max(0.25, Math.cos(midLat));
+  const dy = toPt[0] - fromPt[0];
+  if (Math.abs(dx) < 1e-6 && Math.abs(dy) < 1e-6) return '';
+
+  const bearingDeg = (Math.atan2(dx, dy) * 180) / Math.PI;
+  if (!s.includes('ocean') && !s.includes('ship') && !s.includes('sea') && !s.includes('ground') && !s.includes('truck') && !s.includes('road')) {
+    return `rotate(${Math.round(bearingDeg - 45)}deg)`;
+  }
+
+  const flip = dx < 0 ? 'scaleX(-1) ' : '';
+  const tilt = dx >= 0 ? Math.max(-22, Math.min(22, -dy * 1.4)) : Math.max(-22, Math.min(22, dy * 1.4));
+  return `${flip}rotate(${Math.round(tilt)}deg)`;
+}
+
 function getVehicleMeta(serviceType = '') {
   const s = serviceType.toLowerCase();
   if (s.includes('ocean') || s.includes('ship') || s.includes('sea')) {
@@ -202,6 +294,16 @@ function getVehicleMeta(serviceType = '') {
     speedKmh: 820,
     svg: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>`
   };
+}
+
+function buildVehicleDivIcon(vehicle, serviceType, fromPt, toPt) {
+  const tfm = calcHeadingTransform(serviceType, fromPt, toPt);
+  return L.divIcon({
+    className: '',
+    html: `<div class="live-vehicle-pin" title="${vehicle.label}"><div class="vehicle-rotator" style="transform:${tfm};">${vehicle.svg}</div></div>`,
+    iconSize: [34, 34],
+    iconAnchor: [17, 17]
+  });
 }
 
 function interpolateRoute(coords, t) {
@@ -228,7 +330,7 @@ function formatEtaDuration(hoursFloat) {
   return `${mins}m left`;
 }
 
-async function lookupAndOpenTrackingDrawer(orderId) {
+async function lookupAndOpenTrackingDrawer(orderId, silentToast = false) {
   const cleanId = (orderId || '').trim().toUpperCase();
   if (!cleanId) {
     showToast('Enter a valid OrderGO tracking number.');
@@ -236,7 +338,7 @@ async function lookupAndOpenTrackingDrawer(orderId) {
   }
 
   try {
-    showToast(`Fetching live data for ${cleanId}...`);
+    if (!silentToast) showToast(`Fetching live data for ${cleanId}...`);
     const res = await fetch(`/api/shipments/${encodeURIComponent(cleanId)}`);
     const data = await res.json();
     if (!res.ok || !data.shipment) {
@@ -284,12 +386,28 @@ async function lookupAndOpenTrackingDrawer(orderId) {
     document.getElementById('drawer-to-city').textContent = `${s.to_city}, ${s.to_country}`;
     document.getElementById('drawer-to-addr').textContent = s.to_address;
 
-    // 4 & 6. Estimated Delivery Date & Shipment Details
-    document.getElementById('drawer-est-date').textContent = s.estimated_date;
+    // 4 & 6. Estimated Delivery Date/Time & Shipment Details
+    const targetMs = parseEstMs(s.estimated_date);
+    document.getElementById('drawer-est-date').textContent = formatEstDateDisplay(s.estimated_date);
     document.getElementById('drawer-weight-dim').textContent = `${s.weight} • ${s.dimensions}`;
     document.getElementById('drawer-service-type').textContent = s.service_type;
 
-    // 5. Delivery Information (Admin-uploaded Courier Photo)
+    const countdownEl = document.getElementById('drawer-est-countdown');
+    const updateCountdownBadge = () => {
+      if (!countdownEl) return;
+      if (stepIdx >= 4) {
+        countdownEl.style.display = 'inline-flex';
+        countdownEl.textContent = 'Delivered';
+      } else if (targetMs) {
+        countdownEl.style.display = 'inline-flex';
+        countdownEl.textContent = formatLiveCountdown(targetMs - Date.now());
+      } else {
+        countdownEl.style.display = 'none';
+      }
+    };
+    updateCountdownBadge();
+
+    // 5. Delivery Information
     document.getElementById('drawer-partner-name').textContent = s.partner_name;
     document.getElementById('drawer-partner-photo').src = s.partner_avatar || 'assets/courier-parcel.png';
     document.getElementById('drawer-call-btn').dataset.phone = s.partner_phone || '';
@@ -314,7 +432,7 @@ async function lookupAndOpenTrackingDrawer(orderId) {
     document.getElementById('hero-btn-track-number').textContent = s.id;
     document.getElementById('tracking-drawer').classList.add('open');
 
-    // Render Large Map with Realistic Traced Route & Live Moving Vehicle
+    // Render Large Map with Realistic Traced Route, Heading Orientation & Time-Based Movement
     ensureMap();
     stopLiveVehicleTimer();
     setTimeout(() => {
@@ -337,25 +455,32 @@ async function lookupAndOpenTrackingDrawer(orderId) {
         .addTo(routeLayerGroup);
 
       const vehicle = getVehicleMeta(s.service_type);
-      const vehicleIcon = L.divIcon({
-        className: '',
-        html: `<div class="live-vehicle-pin" title="${vehicle.label}">${vehicle.svg}</div>`,
-        iconSize: [34, 34],
-        iconAnchor: [17, 17]
-      });
+      const startMs = s.updated_at
+        ? new Date(s.updated_at).getTime()
+        : s.created_at
+          ? new Date(s.created_at).getTime()
+          : Date.now();
+      const baseFractions = [0.02, 0.14, 0.34, 0.68, 1.0];
 
-      const baseFractions = [0.02, 0.22, 0.52, 0.84, 1.0];
-      const baseFraction = baseFractions[stepIdx] ?? 0.2;
-      const nextStopFraction = baseFractions[Math.min(4, stepIdx + 1)] ?? 1.0;
+      const computeLiveT = () => {
+        if (stepIdx === 0) return 0.02;
+        if (stepIdx >= 4) return 1.0;
+        if (targetMs && targetMs > startMs) {
+          const ratio = Math.max(0, Math.min(1, (Date.now() - startMs) / (targetMs - startMs)));
+          const floor = baseFractions[stepIdx] ?? 0.14;
+          return Math.min(1.0, floor + (1.0 - floor) * ratio);
+        }
+        return baseFractions[stepIdx] ?? 0.2;
+      };
 
-      // Subtle real-time progress between current milestone and next based on elapsed time
-      const updatedMs = s.updated_at ? new Date(s.updated_at).getTime() : Date.now();
-      const elapsedHrs = Math.max(0, (Date.now() - updatedMs) / 3600000);
-      let liveT = stepIdx >= 4 ? 1.0 : Math.min(nextStopFraction - 0.03, baseFraction + Math.min(0.18, elapsedHrs * 0.02));
+      let liveT = computeLiveT();
       let livePos = stepIdx >= 4 ? dest : interpolateRoute(fullRoute, liveT);
+      let aheadPos = liveT >= 0.99 ? dest : interpolateRoute(fullRoute, Math.min(1, liveT + 0.025));
 
       const traveledLine = L.polyline([origin, livePos], { color: '#f97316', weight: 4.5 }).addTo(routeLayerGroup);
-      const vehicleMarker = L.marker(livePos, { icon: vehicleIcon })
+      const vehicleMarker = L.marker(livePos, {
+        icon: buildVehicleDivIcon(vehicle, s.service_type, livePos, aheadPos)
+      })
         .bindTooltip(`${vehicle.label} • ${s.status}`)
         .addTo(routeLayerGroup);
 
@@ -364,25 +489,54 @@ async function lookupAndOpenTrackingDrawer(orderId) {
         if (!etaPill) return;
         const remKm = stepIdx >= 4 ? 0 : Math.round(calcKmBetween(livePos, dest));
         const remMi = Math.round(remKm * 0.621371);
-        const etaStr = stepIdx >= 4 ? 'Delivered' : formatEtaDuration(remKm / vehicle.speedKmh);
+        const etaStr =
+          stepIdx >= 4
+            ? 'Delivered'
+            : targetMs
+              ? formatLiveCountdown(targetMs - Date.now())
+              : formatEtaDuration(remKm / vehicle.speedKmh);
         etaPill.style.display = 'flex';
         etaPill.innerHTML = `<span>${vehicle.label}</span><span>•</span><span>${remKm.toLocaleString()} km (${remMi.toLocaleString()} mi) left</span><span>•</span><span style="color:#fdba74;">${etaStr}</span>`;
+        updateCountdownBadge();
       };
       updateEtaHud();
 
-      if (stepIdx < 4) {
+      if (stepIdx >= 1 && stepIdx < 4) {
+        let tickCount = 0;
+        let arrivalSynced = false;
         liveMoveTimer = setInterval(() => {
           if (!document.getElementById('tracking-drawer').classList.contains('open')) {
             stopLiveVehicleTimer();
             return;
           }
-          liveT = Math.min(nextStopFraction - 0.015, liveT + 0.0025);
+          tickCount += 1;
+          if (targetMs) {
+            liveT = computeLiveT();
+          } else {
+            const nextCap = baseFractions[Math.min(4, stepIdx + 1)] ?? 0.95;
+            liveT = Math.min(nextCap - 0.015, liveT + 0.0012);
+          }
           livePos = interpolateRoute(fullRoute, liveT);
+          aheadPos = liveT >= 0.99 ? dest : interpolateRoute(fullRoute, Math.min(1, liveT + 0.025));
+
           vehicleMarker.setLatLng(livePos);
+          vehicleMarker.setIcon(buildVehicleDivIcon(vehicle, s.service_type, livePos, aheadPos));
           const sliceIdx = Math.max(1, Math.floor(liveT * fullRoute.length));
           traveledLine.setLatLngs([...fullRoute.slice(0, sliceIdx), livePos]);
           updateEtaHud();
-        }, 1800);
+
+          if (tickCount % 4 === 0) {
+            playRadarPing(false);
+          }
+
+          if (targetMs && Date.now() >= targetMs && !arrivalSynced) {
+            arrivalSynced = true;
+            stopLiveVehicleTimer();
+            playRadarPing(true);
+            showToast(`${s.id} has arrived at ${s.to_city}!`);
+            setTimeout(() => lookupAndOpenTrackingDrawer(s.id, true), 600);
+          }
+        }, 1000);
       }
 
       mapInstance.fitBounds(L.latLngBounds([origin, livePos, dest]), { padding: [46, 46] });
@@ -476,7 +630,7 @@ async function fetchMyShipments() {
           </div>
           <div class="card-grid-2">
             <div><span class="card-meta-lbl">Placed</span><span class="card-meta-val">${s.placed_date}</span></div>
-            <div><span class="card-meta-lbl">Estimated</span><span class="card-meta-val">${s.estimated_date}</span></div>
+            <div><span class="card-meta-lbl">Estimated Arrival</span><span class="card-meta-val">${formatEstDateDisplay(s.estimated_date)}</span></div>
           </div>
           <div class="stepper-track stepper-5">
             <div class="stepper-line-bg"></div>
@@ -918,6 +1072,19 @@ document.addEventListener('DOMContentLoaded', () => {
     { threshold: 0.1 }
   );
   document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+
+  const soundBtn = document.getElementById('btn-map-sound');
+  if (soundBtn) {
+    soundBtn.classList.toggle('active', mapSoundEnabled);
+    soundBtn.textContent = mapSoundEnabled ? 'Ping: On' : 'Ping: Off';
+    soundBtn.addEventListener('click', () => {
+      mapSoundEnabled = !mapSoundEnabled;
+      localStorage.setItem('ordergo_map_sound_v1', mapSoundEnabled ? 'on' : 'off');
+      soundBtn.classList.toggle('active', mapSoundEnabled);
+      soundBtn.textContent = mapSoundEnabled ? 'Ping: On' : 'Ping: Off';
+      if (mapSoundEnabled) playRadarPing(false);
+    });
+  }
 
   const deepTrack = new URLSearchParams(window.location.search).get('track');
   if (deepTrack && deepTrack.trim()) {

@@ -52,21 +52,48 @@ function writeLocalDB(db) {
 }
 
 /* =========================================================
-   GMAIL SMTP TRANSPORTER
+   GMAIL SMTP TRANSPORTER & ANTI-SPAM MAIL ENGINE
    ========================================================= */
-function createMailer() {
-  const rawPass = (process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+function createMailer(channel = 'default') {
+  const isSupport = channel === 'support';
+  const rawPass = (
+    (isSupport ? process.env.SUPPORT_GMAIL_APP_PASSWORD : '') ||
+    process.env.GMAIL_APP_PASSWORD ||
+    ''
+  ).replace(/\s+/g, '');
   if (!rawPass) return null;
-  return nodemailer.createTransport({
-    service: 'gmail',
-    connectionTimeout: 7000,
-    greetingTimeout: 7000,
-    socketTimeout: 9000,
-    auth: {
-      user: process.env.GMAIL_USER || 'ordergointernationalexpress@gmail.com',
-      pass: rawPass
-    }
-  });
+
+  const user =
+    isSupport && process.env.SUPPORT_GMAIL_APP_PASSWORD
+      ? process.env.SUPPORT_EMAIL || 'customersupportordergo@gmail.com'
+      : process.env.GMAIL_USER || 'ordergointernationalexpress@gmail.com';
+
+  return {
+    user,
+    transporter: nodemailer.createTransport({
+      service: 'gmail',
+      connectionTimeout: 7000,
+      greetingTimeout: 7000,
+      socketTimeout: 9000,
+      auth: { user, pass: rawPass }
+    })
+  };
+}
+
+function htmlToPlainText(html = '') {
+  return String(html)
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|tr|h1|h2|h3|li)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 function buildBrandedEmailHtml({ badge = "ORDERGO INT'L EXPRESS", title, bodyHtml }) {
@@ -127,17 +154,25 @@ function resolvePublicHtmlImages(html) {
   return base ? html.replace(/src="cid:ordergo-logo"/g, `src="${base}/assets/logo-ordergo.png"`) : html;
 }
 
-async function sendEmail({ to, subject, html, replyTo }) {
+async function sendEmail({ to, subject, html, text, replyTo, channel = 'default' }) {
+  const plainText = text || htmlToPlainText(html);
+  const webhookUrl =
+    channel === 'support' && process.env.SUPPORT_GMAIL_WEBHOOK_URL
+      ? process.env.SUPPORT_GMAIL_WEBHOOK_URL.trim()
+      : (process.env.GMAIL_WEBHOOK_URL || '').trim();
+
   // 1) HTTPS Google Apps Script Relay (Never blocked on Railway Free/Trial)
-  if (process.env.GMAIL_WEBHOOK_URL) {
-    const resp = await fetch(process.env.GMAIL_WEBHOOK_URL.trim(), {
+  if (webhookUrl) {
+    const resp = await fetch(webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         to,
         subject,
+        text: plainText,
         html: resolvePublicHtmlImages(html),
-        replyTo: replyTo || process.env.SUPPORT_EMAIL || 'customersupportordergo@gmail.com',
+        fromName: channel === 'support' ? 'OrderGO Customer Support' : "OrderGO Int'l Express",
+        replyTo: replyTo || undefined,
         secret: process.env.JWT_SECRET || ''
       })
     });
@@ -145,7 +180,7 @@ async function sendEmail({ to, subject, html, replyTo }) {
     return true;
   }
 
-  // 2) HTTPS Resend API (Alternative HTTPS mail provider)
+  // 2) HTTPS Resend API (Zero-spam when verified with ordergo.online DNS)
   if (process.env.RESEND_API_KEY) {
     const resp = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -157,6 +192,7 @@ async function sendEmail({ to, subject, html, replyTo }) {
         from: process.env.RESEND_FROM || 'OrderGO <onboarding@resend.dev>',
         to: [to],
         subject,
+        text: plainText,
         html: resolvePublicHtmlImages(html),
         reply_to: replyTo || process.env.SUPPORT_EMAIL || 'customersupportordergo@gmail.com'
       })
@@ -165,9 +201,9 @@ async function sendEmail({ to, subject, html, replyTo }) {
     return true;
   }
 
-  // 3) Direct Nodemailer SMTP (works on Railway Pro / non-blocked plans, 7s timeout)
-  const transporter = createMailer();
-  if (!transporter) {
+  // 3) Direct Nodemailer SMTP (Railway Pro / App Password)
+  const mailer = createMailer(channel);
+  if (!mailer) {
     console.warn(`[MAIL SKIPPED — No mail transport set] To: ${to} | Subject: ${subject}`);
     return false;
   }
@@ -177,11 +213,12 @@ async function sendEmail({ to, subject, html, replyTo }) {
       ? [{ filename: 'ordergo-logo.png', path: logoPath, cid: 'ordergo-logo' }]
       : [];
 
-  await transporter.sendMail({
-    from: `"OrderGO Int'l Express" <${process.env.GMAIL_USER || 'ordergointernationalexpress@gmail.com'}>`,
+  await mailer.transporter.sendMail({
+    from: `"${channel === 'support' ? 'OrderGO Customer Support' : "OrderGO Int'l Express"}" <${mailer.user}>`,
     to,
-    replyTo: replyTo || process.env.SUPPORT_EMAIL || 'customersupportordergo@gmail.com',
+    replyTo: replyTo || mailer.user,
     subject,
+    text: plainText,
     html,
     attachments
   });
@@ -681,6 +718,145 @@ app.put('/api/profile/onboarding', requireAuth, async (req, res) => {
 });
 
 /* =========================================================
+   SCHEDULED ARRIVAL ENGINE & ADMIN TELEGRAM POP ALERTS
+   ========================================================= */
+function parseEstimatedTimestamp(estStr) {
+  if (!estStr) return null;
+  const raw = String(estStr).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const ms = new Date(`${raw}T23:59:59`).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (/^\d{4}-\d{2}-\d{2}[T\s]\d{2}:\d{2}/.test(raw) || /Z$|[+-]\d{2}:\d{2}$/.test(raw)) {
+    const ms = new Date(raw).getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  return null;
+}
+
+async function sendTelegramAdminAlert(markdownText) {
+  if (!process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) return false;
+  try {
+    await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: process.env.TELEGRAM_CHAT_ID,
+        text: markdownText,
+        parse_mode: 'Markdown'
+      })
+    });
+    return true;
+  } catch (err) {
+    console.warn('Telegram admin alert skipped:', err.message);
+    return false;
+  }
+}
+
+const arrivalLocks = new Set();
+
+async function processShipmentArrivalIfDue(shipment) {
+  if (!shipment || shipment.step_index < 1 || shipment.step_index >= 4 || shipment.status === 'Delivered') {
+    return { shipment, arrivedNow: false };
+  }
+  const targetMs = parseEstimatedTimestamp(shipment.estimated_date);
+  if (!targetMs || Date.now() < targetMs) {
+    return { shipment, arrivedNow: false };
+  }
+  if (arrivalLocks.has(shipment.id)) {
+    return { shipment, arrivedNow: false };
+  }
+
+  arrivalLocks.add(shipment.id);
+  try {
+    const nowIso = new Date().toISOString();
+    const patch = {
+      status: 'Delivered',
+      step_index: 4,
+      current_country: shipment.to_country,
+      current_city: shipment.to_city,
+      current_address: shipment.to_address,
+      current_lat: shipment.dest_lat,
+      current_lng: shipment.dest_lng,
+      updated_at: nowIso
+    };
+    const arrivalEvent = {
+      shipment_id: shipment.id,
+      status: 'Delivered',
+      location: `${shipment.to_city}, ${shipment.to_country}`,
+      note: 'Package arrived at destination on scheduled delivery time.',
+      event_time: new Date().toLocaleString()
+    };
+
+    if (hasSupabase) {
+      await supabase.from('shipments').update(patch).eq('id', shipment.id);
+      await supabase.from('shipment_events').insert(arrivalEvent);
+    } else {
+      const db = readLocalDB();
+      const row = db.shipments.find(s => s.id === shipment.id);
+      if (row) Object.assign(row, patch);
+      db.shipment_events.unshift(arrivalEvent);
+      writeLocalDB(db);
+    }
+
+    const updatedShipment = { ...shipment, ...patch };
+    await sendTelegramAdminAlert(
+      `✅ *ORDERGO ARRIVAL POP*\n` +
+        `Tracking: \`${shipment.id}\`\n` +
+        `Status: *Delivered*\n` +
+        `Route: ${shipment.from_city} → ${shipment.to_city}, ${shipment.to_country}\n` +
+        `Address: ${shipment.to_address}\n` +
+        `Arrived at: ${arrivalEvent.event_time}`
+    );
+
+    if (shipment.owner_email) {
+      try {
+        await sendEmail({
+          to: shipment.owner_email,
+          subject: `Delivered: Your OrderGO Shipment ${shipment.id} Has Arrived`,
+          html: buildBrandedEmailHtml({
+            badge: 'SHIPMENT DELIVERED',
+            title: `${shipment.id} Has Arrived!`,
+            bodyHtml: `
+              <p style="color:#e2e8f0;">Your package has arrived at its destination in <strong>${shipment.to_city}, ${shipment.to_country}</strong>.</p>
+              <p style="color:#cbd5e1;"><strong>Destination Address:</strong> ${shipment.to_address}</p>
+            `
+          })
+        });
+      } catch (mailErr) {
+        console.warn('Auto-arrival customer email skipped:', mailErr.message);
+      }
+    }
+
+    return { shipment: updatedShipment, arrivedNow: true, arrivalEvent };
+  } finally {
+    arrivalLocks.delete(shipment.id);
+  }
+}
+
+async function sweepDueArrivals() {
+  try {
+    let rows = [];
+    if (hasSupabase) {
+      const { data } = await supabase
+        .from('shipments')
+        .select('*')
+        .gte('step_index', 1)
+        .lt('step_index', 4);
+      rows = data || [];
+    } else {
+      const db = readLocalDB();
+      rows = (db.shipments || []).filter(s => s.step_index >= 1 && s.step_index < 4);
+    }
+    for (const row of rows) {
+      await processShipmentArrivalIfDue(row);
+    }
+  } catch (err) {
+    console.warn('Arrival sweep error:', err.message);
+  }
+}
+
+/* =========================================================
    PUBLIC & ACCOUNT TRACKING ROUTES
    ========================================================= */
 app.get('/api/shipments/:id', async (req, res) => {
@@ -693,6 +869,8 @@ app.get('/api/shipments/:id', async (req, res) => {
       const { data: s } = await supabase.from('shipments').select('*').eq('id', id).maybeSingle();
       shipment = s;
       if (shipment) {
+        const resArr = await processShipmentArrivalIfDue(shipment);
+        shipment = resArr.shipment;
         const { data: ev } = await supabase
           .from('shipment_events')
           .select('*')
@@ -703,7 +881,12 @@ app.get('/api/shipments/:id', async (req, res) => {
     } else {
       const db = readLocalDB();
       shipment = db.shipments.find(s => s.id === id);
-      events = db.shipment_events.filter(e => e.shipment_id === id);
+      if (shipment) {
+        const resArr = await processShipmentArrivalIfDue(shipment);
+        shipment = resArr.shipment;
+      }
+      const freshDb = readLocalDB();
+      events = freshDb.shipment_events.filter(e => e.shipment_id === id);
     }
 
     if (!shipment) return res.status(404).json({ error: `No shipment found for ${id}` });
@@ -1056,12 +1239,27 @@ app.post('/api/support/send', requireAuth, async (req, res) => {
       writeLocalDB(db);
     }
 
-    await sendEmail({
-      to: process.env.SUPPORT_EMAIL || 'customersupportordergo@gmail.com',
-      replyTo: userEmail,
-      subject: `[${ticketId}] Customer Support Message from ${userName}`,
-      html: `<p><strong>From:</strong> ${userName} (${userEmail})</p><p><strong>Order:</strong> ${orderId || 'General'}</p><hr/><p>${message.trim()}</p>`
-    });
+    try {
+      await sendEmail({
+        channel: 'support',
+        to: process.env.SUPPORT_EMAIL || 'customersupportordergo@gmail.com',
+        subject: `OrderGO Ticket ${ticketId}: ${userName}`,
+        html: buildBrandedEmailHtml({
+          badge: 'NEW SUPPORT TICKET',
+          title: `Support Inquiry (${ticketId})`,
+          bodyHtml: `
+            <p style="margin:0 0 8px;font-size:14px;color:#e2e8f0;"><strong>Customer:</strong> ${userName} (<a href="mailto:${userEmail}" style="color:#fdba74;">${userEmail}</a>)</p>
+            <p style="margin:0 0 12px;font-size:14px;color:#e2e8f0;"><strong>Order Reference:</strong> ${orderId || 'General'}</p>
+            <div style="padding:15px;background:#241342;border-left:4px solid #f97316;border-radius:10px;margin:12px 0;font-size:14px;color:#ffffff;line-height:1.6;">
+              ${message.trim()}
+            </div>
+            <p style="margin:0;font-size:12.5px;color:#94a3b8;">Reply to this ticket directly inside Telegram to push a live answer to the customer's web chat.</p>
+          `
+        })
+      });
+    } catch (mailErr) {
+      console.warn('Support inbox email skipped:', mailErr.message);
+    }
 
     return res.json({ ok: true, ticketId, message: msgObj });
   } catch (err) {
@@ -1121,8 +1319,9 @@ app.post('/api/telegram/webhook', async (req, res) => {
 
     if (ticket?.user_email && replyBody) {
       await sendEmail({
+        channel: 'support',
         to: ticket.user_email,
-        subject: `Message from ${agentName} • Ticket ${ticket.id}`,
+        subject: `Reply from ${agentName} (Ticket ${ticket.id})`,
         html: buildBrandedEmailHtml({
           badge: 'CUSTOMER SUPPORT REPLY',
           title: `New Reply from ${agentName}`,
@@ -1167,6 +1366,8 @@ app.get(['/admin', '/agent'], (_req, res) => {
 
 app.listen(PORT, '0.0.0.0', async () => {
   console.log(`OrderGO Express server running on 0.0.0.0:${PORT}`);
+  sweepDueArrivals();
+  setInterval(sweepDueArrivals, 30000);
   if (process.env.PUBLIC_BASE_URL && process.env.TELEGRAM_BOT_TOKEN) {
     try {
       let base = process.env.PUBLIC_BASE_URL.trim().replace(/\/$/, '');
