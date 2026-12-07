@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>OrderGO Dispatch — Pro Admin &amp; Agent Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body, .admin-wrap, .admin-container {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
+
+    .admin-header-bar {
+      position: sticky;
+      top: 10px;
+      left: auto;
+      right: auto;
+      margin: 10px auto 0;
+      padding: 0 12px;
+      width: 100%;
+      max-width: 1200px;
+      z-index: 900;
+    }
+    .admin-header-bar .header-glass {
+      max-width: 100%;
+    }
+    .admin-badge-pill {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--orange-soft);
+      border: 1px solid rgba(249, 115, 22, 0.35);
+      color: var(--orange);
+      font-size: 11.5px;
+      font-weight: 800;
+    }
+    @media (min-width: 640px) {
+      .admin-badge-pill { display: inline-flex; }
+    }
+
+    .admin-wrap {
+      padding: 14px 0 64px;
+    }
+    .admin-container {
+      width: 100%;
+      max-width: 1200px;
+      padding: 0 12px;
+    }
+    @media (min-width: 640px) {
+      .admin-container { padding: 0 18px; }
+    }
+
+    /* Gate Card */
+    .admin-gate-card {
+      max-width: 440px;
+      margin: 28px auto;
+      padding: 22px 18px;
+    }
+    .admin-gate-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 16px;
+      background: var(--orange-soft);
+      border: 1px solid rgba(249, 115, 22, 0.35);
+      color: var(--orange);
+      display: grid;
+      place-items: center;
+      margin-bottom: 14px;
+    }
+    .key-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-width: 0;
+    }
+    .key-input-wrap input {
+      width: 100%;
+      min-width: 0;
+      padding-right: 44px;
+    }
+    .btn-eye-toggle {
+      position: absolute;
+      right: 8px;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      color: var(--text-muted);
+    }
+
+    /* Pro KPI Bar */
+    .admin-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    @media (min-width: 720px) {
+      .admin-kpi-strip {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 18px;
+      }
+    }
+    .admin-kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 18px;
+      padding: 12px 13px;
+      box-shadow: var(--shadow-lg);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .admin-kpi-lbl {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .admin-kpi-val {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--text-primary);
+      line-height: 1.2;
+    }
+    .admin-kpi-val.accent { color: var(--orange); }
+
+    /* Mobile Segment Switcher */
+    .admin-mobile-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      padding: 5px;
+      border-radius: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 14px;
+      box-shadow: var(--shadow-lg);
+    }
+    .admin-seg-btn {
+      padding: 10px 8px;
+      border-radius: 12px;
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--text-secondary);
+      text-align: center;
+      transition: all 0.2s ease;
+      min-width: 0;
+    }
+    .admin-seg-btn.active {
+      background: linear-gradient(135deg, var(--orange), #ea580c);
+      color: #fff;
+      box-shadow: 0 6px 16px rgba(249, 115, 22, 0.32);
+    }
+    @media (min-width: 960px) {
+      .admin-mobile-tabs { display: none; }
+    }
+
+    /* Main Workspace Grid — strictly minmax(0, 1fr) to prevent mobile right overflow */
+    .admin-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+      align-items: start;
+      width: 100%;
+    }
+    @media (max-width: 959px) {
+      .admin-panel-col { display: none; }
+      .admin-panel-col.mobile-active { display: block; }
+    }
+    @media (min-width: 960px) {
+      .admin-grid {
+        grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.18fr);
+        gap: 20px;
+      }
+      .admin-panel-col { display: block !important; }
+    }
+
+    .admin-panel-col,
+    .admin-card,
+    .admin-section-box,
+    .form-stack,
+    .form-field,
+    .selected-order-banner {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .admin-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: 22px;
+      padding: 15px 14px;
+      box-shadow: var(--shadow-lg);
+      overflow: hidden;
+    }
+    @media (min-width: 640px) {
+      .admin-card {
+        border-radius: 24px;
+        padding: 22px;
+      }
+    }
+
+    .admin-card .form-field input,
+    .admin-card .form-field select {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      text-overflow: ellipsis;
+    }
+
+    .admin-card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .admin-card-head h2 {
+      font-size: 1.08rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+    }
+
+    .admin-section-box {
+      padding: 12px;
+      border-radius: 16px;
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-subtle);
+    }
+    .admin-section-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--orange);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    /* Mobile-First Form Grids */
+    .admin-grid-2 {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 10px;
+    }
+    @media (min-width: 560px) {
+      .admin-grid-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .country-select-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      max-width: 100%;
+    }
+    .country-select-row > * {
+      min-width: 0;
+    }
+    .country-select-row select {
+      flex: 1;
+      min-width: 0;
+    }
+    .flag-preview {
+      width: 28px;
+      height: 20px;
+      object-fit: cover;
+      border-radius: 4px;
+      border: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    /* ETA Quick Presets */
+    .eta-preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+    }
+    .eta-preset-chip {
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-subtle);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-secondary);
+    }
+    .eta-preset-chip:hover,
+    .eta-preset-chip:active {
+      border-color: var(--orange);
+      color: var(--orange);
+      background: var(--orange-soft);
+    }
+
+    /* Styled Courier Avatar Uploader */
+    .sr-only-input {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .agent-upload-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .agent-preview-img {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      object-fit: cover;
+      object-position: center top;
+      border: 2px solid var(--orange);
+      background: var(--bg-card);
+      flex-shrink: 0;
+    }
+    .agent-upload-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+    }
+    .btn-upload-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 13px;
+      border-radius: 12px;
+      background: var(--orange-soft);
+      border: 1px solid rgba(249, 115, 22, 0.4);
+      color: var(--orange);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Action Row */
+    .admin-action-row {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    @media (min-width: 520px) {
+      .admin-action-row { flex-direction: row; }
+    }
+    .btn-secondary-admin {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-subtle);
+      font-size: 13px;
+      font-weight: 700;
+      text-align: center;
+      flex: 1;
+    }
+
+    /* Shipment Selector Summary Banner */
+    .selected-order-banner {
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .selected-order-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+    .selected-order-meta strong {
+      font-size: 13px;
+      color: var(--orange);
+    }
+    .selected-order-meta span {
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      overflow-wrap: anywhere;
+    }
+
+    /* 5-Stage Milestone Pills */
+    .milestone-pills {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+      width: 100%;
+    }
+    @media (min-width: 520px) {
+      .milestone-pills {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    .milestone-btn {
+      padding: 9px 7px;
+      border-radius: 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-subtle);
+      text-align: center;
+      transition: all 0.18s ease;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .milestone-btn.active {
+      background: linear-gradient(135deg, var(--orange), #ea580c);
+      color: #fff;
+      border-color: var(--orange);
+      box-shadow: 0 4px 14px rgba(249, 115, 22, 0.34);
+    }
+
+    select option {
+      background: var(--bg-card);
+      color: var(--text-primary);
+    }
+
+    .distance-pill-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: var(--bg-card-inner);
+      border: 1px solid var(--border-subtle);
+      margin-top: 12px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .admin-map-box {
+      width: 100%;
+      max-width: 100%;
+      height: 270px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid var(--border-subtle);
+      margin-top: 10px;
+      position: relative;
+      background: var(--bg-elevated);
+    }
+    @media (min-width: 720px) {
+      .admin-map-box { height: 370px; }
+    }
+    #admin-map { width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+
+  <header class="site-header admin-header-bar">
+    <div class="glass-surface header-glass" data-radius="999" data-blur="12" data-distortion="-120">
+      <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+      <span class="glass-surface__sheen" aria-hidden="true"></span>
+      <span class="glass-surface__rim" aria-hidden="true"></span>
+      <div class="glass-surface__content">
+        <a href="/" class="brand-link" aria-label="OrderGO Public Site">
+          <img id="admin-logo-img" src="assets/logo-ordergo.png" alt="OrderGO" class="brand-logo-img" />
+        </a>
+
+        <div class="header-actions">
+          <span class="admin-badge-pill">
+            <span class="pulse-dot"></span>
+            Dispatch Pro
+          </span>
+
+          <button id="btn-admin-theme" type="button" class="btn-theme-mini" title="Switch Light / Dark Theme" aria-label="Switch Light or Dark Theme">
+            <svg id="admin-theme-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+
+          <a href="/" class="btn-glass-login">Site</a>
+          <button id="btn-admin-lock" type="button" class="btn-glass-login" style="display:none;color:var(--orange);">Lock</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container admin-container admin-wrap">
+    <!-- Admin Key Gate -->
+    <section id="admin-gate-card" class="admin-card admin-gate-card">
+      <div class="admin-gate-icon">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+          <path d="m9 12 2 2 4-4"/>
+        </svg>
+      </div>
+      <h1 style="font-size:1.3rem;font-weight:800;margin-bottom:6px;">OrderGO Dispatch Console</h1>
+      <p style="font-size:12.5px;color:var(--text-secondary);margin-bottom:16px;line-height:1.5;">
+        Enter your <code>ADMIN_ACCESS_KEY</code> to generate tracking IDs, set live arrival schedules, and push real-time checkpoints.
+      </p>
+      <form id="admin-login-form" class="form-stack">
+        <div class="form-field">
+          <label for="admin-key-input">Admin Access Key</label>
+          <div class="key-input-wrap">
+            <input id="admin-key-input" type="password" required placeholder="Enter ADMIN_ACCESS_KEY" autocomplete="current-password" />
+            <button id="btn-toggle-key-vis" type="button" class="btn-eye-toggle" aria-label="Show or hide access key">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+        <button type="submit" class="btn-primary-full">Unlock Dispatch Console</button>
+      </form>
+    </section>
+
+    <!-- Admin Pro Workspace -->
+    <section id="admin-workspace" style="display:none;">
+      <!-- Live Fleet KPI Strip -->
+      <div class="admin-kpi-strip">
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-lbl">Total Orders</span>
+          <strong id="kpi-total" class="admin-kpi-val">0</strong>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-lbl">In Transit</span>
+          <strong id="kpi-transit" class="admin-kpi-val accent">0</strong>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-lbl">Out for Delivery</span>
+          <strong id="kpi-out" class="admin-kpi-val">0</strong>
+        </div>
+        <div class="admin-kpi-card">
+          <span class="admin-kpi-lbl">Delivered</span>
+          <strong id="kpi-delivered" class="admin-kpi-val">0</strong>
+        </div>
+      </div>
+
+      <!-- Mobile Tab Switcher -->
+      <div class="admin-mobile-tabs" role="tablist" aria-label="Dispatch Views">
+        <button type="button" class="admin-seg-btn active" data-mobile-panel="control">Live Map &amp; Control</button>
+        <button type="button" class="admin-seg-btn" data-mobile-panel="create">+ New Tracking</button>
+      </div>
+
+      <div class="admin-grid">
+        <!-- Create / Generate Shipment Panel -->
+        <div id="panel-create" class="admin-panel-col admin-card">
+          <div class="admin-card-head">
+            <h2>+ Create Tracking #</h2>
+            <button id="btn-admin-new-id" type="button" class="btn-glass-login">New ID</button>
+          </div>
+
+          <form id="admin-create-form" class="form-stack">
+            <div class="admin-grid-2">
+              <div class="form-field">
+                <label for="c-id">Tracking Number</label>
+                <input id="c-id" type="text" required style="font-weight:800;" />
+              </div>
+              <div class="form-field">
+                <label for="c-owner-email">Customer Email (Alerts)</label>
+                <input id="c-owner-email" type="email" placeholder="customer@gmail.com" />
+              </div>
+            </div>
+
+            <!-- Origin -->
+            <div class="admin-section-box form-stack">
+              <span class="admin-section-title">1. Origin Sender Address</span>
+              <div class="admin-grid-2">
+                <div class="form-field">
+                  <label for="c-from-country">Country</label>
+                  <div class="country-select-row">
+                    <img id="c-from-flag" class="flag-preview" alt="" />
+                    <select id="c-from-country"></select>
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label for="c-from-city">City</label>
+                  <select id="c-from-city"></select>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="c-from-addr">Street / Warehouse Address</label>
+                <input id="c-from-addr" type="text" required placeholder="123 Industrial Park, Los Angeles, CA" />
+              </div>
+            </div>
+
+            <!-- Destination -->
+            <div class="admin-section-box form-stack">
+              <span class="admin-section-title">2. Destination Recipient Address</span>
+              <div class="admin-grid-2">
+                <div class="form-field">
+                  <label for="c-to-country">Country</label>
+                  <div class="country-select-row">
+                    <img id="c-to-flag" class="flag-preview" alt="" />
+                    <select id="c-to-country"></select>
+                  </div>
+                </div>
+                <div class="form-field">
+                  <label for="c-to-city">City</label>
+                  <select id="c-to-city"></select>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="c-to-addr">Street / Hub Address</label>
+                <input id="c-to-addr" type="text" required placeholder="101 Commerce Drive, Dallas, TX" />
+              </div>
+            </div>
+
+            <!-- Freight Specs & Estimated Arrival Date/Time -->
+            <div class="admin-grid-2">
+              <div class="form-field">
+                <label for="c-weight">Weight</label>
+                <input id="c-weight" type="text" value="4.8 kg" />
+              </div>
+              <div class="form-field">
+                <label for="c-dimensions">Dimensions</label>
+                <input id="c-dimensions" type="text" value="42 x 30 x 22 cm" />
+              </div>
+            </div>
+            <div class="admin-grid-2">
+              <div class="form-field">
+                <label for="c-service">Service Mode (Map Icon)</label>
+                <select id="c-service">
+                  <option>OrderGO Air Express</option>
+                  <option>OrderGO Ground Priority</option>
+                  <option>OrderGO Ocean Freight</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="c-est-date">Estimated Arrival Date &amp; Time</label>
+                <input id="c-est-date" type="datetime-local" required />
+                <div class="eta-preset-row">
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="15">+15m</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="60">+1h</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="360">+6h</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="1440">+1d</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="c-est-date" data-eta-mins="4320">+3d</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Courier Assignment -->
+            <div class="admin-section-box form-stack">
+              <span class="admin-section-title">3. Delivery Agent Assignment</span>
+              <div class="agent-upload-row">
+                <div id="c-agent-placeholder" class="agent-preview-img" style="display:grid;place-items:center;color:var(--orange);">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                </div>
+                <img id="c-agent-preview" src="" class="agent-preview-img" alt="Courier" style="display:none;" />
+                <div class="agent-upload-actions">
+                  <label for="c-agent-file" class="btn-upload-pill">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    Upload Courier Photo
+                  </label>
+                  <input id="c-agent-file" type="file" accept="image/*" class="sr-only-input" />
+                  <button id="btn-clear-agent-photo" type="button" class="btn-glass-login" style="display:none;">Remove</button>
+                </div>
+              </div>
+              <div class="admin-grid-2">
+                <div class="form-field">
+                  <label for="c-agent-name">Agent Name</label>
+                  <input id="c-agent-name" type="text" value="Michael Johnson" />
+                </div>
+                <div class="form-field">
+                  <label for="c-agent-phone">Agent Phone</label>
+                  <input id="c-agent-phone" type="text" value="+1 (800) 555-0194" />
+                </div>
+              </div>
+            </div>
+
+            <div class="admin-action-row">
+              <button id="btn-preview-route" type="button" class="btn-secondary-admin">Preview Route &amp; Distance</button>
+              <button id="btn-create-shipment" type="submit" class="btn-primary-full" style="flex:1.25;">Generate &amp; Save</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Live Progress Editor + Real Map Preview Panel -->
+        <div id="panel-control" class="admin-panel-col mobile-active admin-card">
+          <div class="admin-card-head">
+            <h2>Live Progress &amp; Map</h2>
+            <button id="btn-refresh-list" type="button" class="btn-glass-login">Refresh</button>
+          </div>
+
+          <div class="admin-grid-2" style="margin-bottom:10px;">
+            <div class="form-field">
+              <label for="e-search-order">Filter Orders</label>
+              <input id="e-search-order" type="search" placeholder="Search ORD-... or city" />
+            </div>
+            <div class="form-field">
+              <label for="e-select-order">Select Shipment</label>
+              <select id="e-select-order"></select>
+            </div>
+          </div>
+
+          <div id="selected-order-banner" class="selected-order-banner" style="display:none;">
+            <div class="selected-order-meta">
+              <strong id="banner-order-id">ORD-...</strong>
+              <span id="banner-order-route">Origin → Destination</span>
+            </div>
+            <button id="btn-copy-track-link" type="button" class="btn-glass-login">Copy Link</button>
+          </div>
+
+          <form id="admin-edit-form" class="form-stack">
+            <div class="form-field">
+              <label>5-Stage Shipment Progress</label>
+              <div id="e-milestone-pills" class="milestone-pills">
+                <button type="button" class="milestone-btn" data-status="Label Created">1. Label Created</button>
+                <button type="button" class="milestone-btn" data-status="Shipment Received">2. Received</button>
+                <button type="button" class="milestone-btn" data-status="In Transit">3. In Transit</button>
+                <button type="button" class="milestone-btn" data-status="Out for Delivery">4. Out for Delivery</button>
+                <button type="button" class="milestone-btn" data-status="Delivered">5. Delivered</button>
+              </div>
+            </div>
+
+            <div class="admin-grid-2">
+              <div class="form-field">
+                <label for="e-est-date">Estimated Arrival Date &amp; Time</label>
+                <input id="e-est-date" type="datetime-local" />
+                <div class="eta-preset-row">
+                  <button type="button" class="eta-preset-chip" data-eta-target="e-est-date" data-eta-mins="5">+5m</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="e-est-date" data-eta-mins="30">+30m</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="e-est-date" data-eta-mins="120">+2h</button>
+                  <button type="button" class="eta-preset-chip" data-eta-target="e-est-date" data-eta-mins="1440">+1d</button>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="e-cur-addr">Current Hub / Checkpoint Address</label>
+                <input id="e-cur-addr" type="text" placeholder="Current street, airport or sorting hub" />
+              </div>
+            </div>
+
+            <div class="admin-grid-2">
+              <div class="form-field">
+                <label for="e-cur-country">Current Checkpoint Country</label>
+                <div class="country-select-row">
+                  <img id="e-cur-flag" class="flag-preview" alt="" />
+                  <select id="e-cur-country"></select>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="e-cur-city">Current Checkpoint City</label>
+                <select id="e-cur-city"></select>
+              </div>
+            </div>
+
+            <div class="admin-grid-2">
+              <div class="form-field">
+                <label for="e-scan-note">Scan Note</label>
+                <input id="e-scan-note" type="text" placeholder="Arrived at regional sorting hub" />
+              </div>
+              <div class="form-field">
+                <label for="e-issue-note">Issue / Delay Notice (Optional)</label>
+                <input id="e-issue-note" type="text" placeholder="e.g. Customs clearance review" />
+              </div>
+            </div>
+
+            <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;font-weight:600;line-height:1.4;color:var(--text-secondary);">
+              <input id="e-notify-email" type="checkbox" checked style="margin-top:2px;flex-shrink:0;" />
+              <span>Email customer shipment update notification</span>
+            </label>
+
+            <button id="btn-save-progress" type="submit" class="btn-primary-full">Save Progress &amp; Update Map</button>
+          </form>
+
+          <div class="distance-pill-bar">
+            <span id="admin-distance-badge" style="color:var(--orange);">Distance: Ready to trace</span>
+            <span id="admin-route-mode" style="color:var(--text-secondary);">Live Map</span>
+          </div>
+
+          <div class="admin-map-box">
+            <div id="admin-map"></div>
+            <div id="admin-map-eta-pill" class="map-eta-pill" style="display:none;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="countries-helper.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

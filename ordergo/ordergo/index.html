@@ -1,0 +1,728 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="OrderGO Int'l Express — Real-time parcel tracking, satellite route telemetry, and verified customer logistics portal." />
+  <link rel="canonical" href="https://ordergo.online/" />
+  <title>OrderGO Int'l Express — Smart Live Parcel Tracking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="toast-banner" class="toast-banner" role="status" aria-live="polite"></div>
+
+  <!-- =========================================================
+       FLOATING GLASSIC HEADER
+       ========================================================= -->
+  <header id="site-header" class="site-header">
+    <div class="glass-surface header-glass" data-radius="999" data-blur="12" data-distortion="-120">
+      <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+      <span class="glass-surface__sheen" aria-hidden="true"></span>
+      <span class="glass-surface__rim" aria-hidden="true"></span>
+      <div class="glass-surface__content">
+        <a href="#top" class="brand-link" aria-label="OrderGO Home">
+          <img id="header-logo-img" src="assets/logo-ordergo.png" alt="OrderGO Int'l Express" class="brand-logo-img" />
+        </a>
+
+        <nav class="header-nav-links" aria-label="Primary">
+          <a href="#top">Track Order</a>
+          <a href="#fleet-gallery">Our Network</a>
+          <a href="#services-section">Services</a>
+          <a href="/admin">Agent Portal</a>
+        </nav>
+
+        <div class="header-actions">
+          <button id="btn-header-theme" type="button" class="btn-theme-mini" title="Switch Theme" aria-label="Switch Theme">
+            <svg id="header-theme-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+            </svg>
+          </button>
+
+          <div id="header-auth-buttons" class="header-actions">
+            <button id="btn-open-login" type="button" class="btn-glass-login">Login</button>
+            <button id="btn-open-signup" type="button" class="btn-orange-signup">Sign Up</button>
+          </div>
+
+          <div id="user-account-pill" class="user-account-pill">
+            <img id="header-avatar-img" src="assets/courier-parcel.png" alt="" class="user-avatar-circle" style="object-fit:cover;display:none;" />
+            <span id="user-avatar-initial" class="user-avatar-circle">U</span>
+            <div class="user-pill-meta">
+              <span id="user-pill-name" class="user-pill-name">Account</span>
+              <span id="user-pill-city" class="user-pill-city">Verified</span>
+            </div>
+            <button id="btn-toggle-workspace" type="button" class="btn-switch-view">Account</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       PUBLIC VIEW
+       ========================================================= -->
+  <div id="public-shell" class="public-shell">
+    <main id="top">
+      <section class="hero-section">
+        <img src="assets/hero-truck.jpg" alt="OrderGO Int'l Express Highway Truck" class="hero-bg-img" />
+        <div class="hero-dim-overlay" aria-hidden="true"></div>
+
+        <div class="container hero-inner">
+          <div class="hero-badge">
+            <span class="pulse-dot"></span>
+            <span>OrderGO Int'l Express • Live Global Dispatch</span>
+          </div>
+
+          <h1 class="hero-title">
+            Smart Shipping <span class="orange-text">Made Simple</span>
+          </h1>
+
+          <p class="hero-subtitle">
+            Enter your OrderGO tracking number issued by our dispatch team to open live satellite route tracing, scan history, and delivery details.
+          </p>
+
+          <div class="hero-track-panel">
+            <form id="hero-track-form" autocomplete="off">
+              <div class="glass-surface glass-search-shell" data-radius="22" data-blur="14" data-distortion="-150">
+                <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+                <span class="glass-surface__sheen" aria-hidden="true"></span>
+                <span class="glass-surface__rim" aria-hidden="true"></span>
+                <div class="glass-surface__content">
+                  <div class="search-input-row">
+                    <span class="search-input-icon" aria-hidden="true">
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+                        <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/>
+                        <path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+                      </svg>
+                    </span>
+                    <input
+                      id="hero-track-input"
+                      type="text"
+                      class="track-input"
+                      placeholder="Enter Tracking # (e.g. ORD-839204112)"
+                      aria-label="Tracking Number"
+                    />
+                  </div>
+
+                  <button type="submit" class="glass-surface glass-search-btn" data-radius="16" data-blur="11" data-distortion="-120">
+                    <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+                    <span class="glass-surface__sheen" aria-hidden="true"></span>
+                    <span class="glass-surface__rim" aria-hidden="true"></span>
+                    <span class="glass-surface__content">
+                      <span class="search-btn-left">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                        </svg>
+                        <span>Track Order</span>
+                      </span>
+                      <span id="hero-btn-track-number" class="search-btn-track-pill">LIVE LOOKUP</span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <div class="hero-metrics-row">
+            <div class="hero-metric-box">
+              <div class="hero-metric-val">190+</div>
+              <div class="hero-metric-lbl">Global Hubs</div>
+            </div>
+            <div class="hero-metric-box">
+              <div class="hero-metric-val">99.4%</div>
+              <div class="hero-metric-lbl">On-Time Rate</div>
+            </div>
+            <div class="hero-metric-box">
+              <div class="hero-metric-val">24/7</div>
+              <div class="hero-metric-lbl">Telegram &amp; Mail</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Crafted Public Visual Showcase Using All 5 Uploaded Photos -->
+      <section id="fleet-gallery" class="section-block">
+        <div class="container">
+          <p class="section-kicker reveal">Inside OrderGO Operations</p>
+          <h2 class="section-title reveal">Crafted for Speed Across Every Hub</h2>
+
+          <div class="gallery-bento">
+            <article class="photo-craft-card wide reveal">
+              <img src="assets/fleet-hub.jpg" alt="OrderGO Int'l Express Mercedes Sprinter Fleet at Hub" />
+              <div class="photo-craft-overlay">
+                <span class="photo-tag">Express Fleet</span>
+                <h3>Dedicated Sprinter &amp; Heavy Freight Fleet</h3>
+                <p>Daily scheduled departures connecting international air ports to final-mile couriers.</p>
+              </div>
+            </article>
+
+            <article class="photo-craft-card portrait reveal">
+              <img src="assets/courier-parcel.png" alt="OrderGO Uniformed Delivery Specialist Holding Parcel" />
+              <div class="photo-craft-overlay">
+                <span class="photo-tag">Trusted Handover</span>
+                <h3>Verified Uniformed Couriers</h3>
+                <p>Every delivery partner is verified and displayed directly in your live tracking drawer.</p>
+              </div>
+            </article>
+
+            <article class="photo-craft-card reveal">
+              <img src="assets/warehouse-sorting.jpg" alt="OrderGO Warehouse Conveyor Belt & Van Loading" />
+              <div class="photo-craft-overlay">
+                <span class="photo-tag">Automated Sortation</span>
+                <h3>High-Speed Hub Conveyor</h3>
+                <p>Every barcode scan updates your Shipment Progress and Tracking History in real time.</p>
+              </div>
+            </article>
+
+            <article class="photo-craft-card reveal">
+              <img src="assets/ship-center-team.png" alt="OrderGO Ship Center Team with Large Freight Box" />
+              <div class="photo-craft-overlay">
+                <span class="photo-tag">Ship Worry-Free</span>
+                <h3>OrderGO Ship Center Specialists</h3>
+                <p>From custom crating to customs documentation, our teams safeguard every shipment.</p>
+              </div>
+            </article>
+
+            <article class="photo-craft-card reveal">
+              <img src="assets/dispatch-office.jpg" alt="OrderGO Dispatch Staff Preparing Express Packages" />
+              <div class="photo-craft-overlay">
+                <span class="photo-tag">Priority Dispatch</span>
+                <h3>Same-Day Intake &amp; Labeling</h3>
+                <p>Parcels weighed, measured, and assigned live ORD tracking numbers before dispatch.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Services Section -->
+      <section id="services-section" class="section-block" style="padding-top: 10px;">
+        <div class="container">
+          <p class="section-kicker reveal">Global Capabilities</p>
+          <h2 class="section-title reveal">Built for Modern Logistics</h2>
+
+          <div class="services-grid">
+            <article class="service-card reveal">
+              <div class="service-icon-box">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/>
+                </svg>
+              </div>
+              <h3>Realistic Route Telemetry</h3>
+              <p>Valid street addresses geocode on OpenStreetMap and trace realistic road or air corridors.</p>
+            </article>
+
+            <article class="service-card reveal">
+              <div class="service-icon-box">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/>
+                </svg>
+              </div>
+              <h3>Email-Verified Accounts</h3>
+              <p>Signup codes are emailed securely from ordergointernationalexpress@gmail.com to protect your inbox.</p>
+            </article>
+
+            <article class="service-card reveal">
+              <div class="service-icon-box">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                </svg>
+              </div>
+              <h3>Telegram + Gmail Support</h3>
+              <p>Signed-in members chat live with dispatchers on Telegram and receive instant Gmail reply alerts.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer id="site-footer" class="site-footer">
+      <div class="container">
+        <div class="footer-grid">
+          <div class="footer-brand">
+            <img id="footer-logo-img" src="assets/logo-ordergo.png" alt="OrderGO Int'l Express" style="height: 44px; width: auto;" />
+            <p>
+              OrderGO Int'l Express delivers real-time parcel tracking, verified email notifications, and 24/7 Telegram-connected customer care.
+            </p>
+            <form id="footer-newsletter-form" class="footer-newsletter">
+              <input type="email" required placeholder="Get shipment alerts (email)" />
+              <button type="submit">Join</button>
+            </form>
+          </div>
+
+          <div class="footer-links-cols">
+            <div class="footer-col">
+              <h4>Tracking &amp; Fleet</h4>
+              <ul>
+                <li><a href="#top">Track Package</a></li>
+                <li><a href="#fleet-gallery">Operations Hub</a></li>
+                <li><a href="#services-section">Express Services</a></li>
+                <li><a href="/admin">Agent / Admin Portal</a></li>
+              </ul>
+            </div>
+            <div class="footer-col">
+              <h4>Customer Support</h4>
+              <ul>
+                <li><a href="javascript:void(0)" id="footer-open-chat-link">24/7 Live Support Chat</a></li>
+                <li><a href="mailto:customersupportordergo@gmail.com">customersupportordergo@gmail.com</a></li>
+                <li><a href="mailto:ordergointernationalexpress@gmail.com">ordergointernationalexpress@gmail.com</a></li>
+                <li><span>Telegram Instant Dispatch</span></li>
+              </ul>
+            </div>
+            <div class="footer-col">
+              <h4>Legal &amp; Policy</h4>
+              <ul>
+                <li><a href="/privacy">Privacy Policy</a></li>
+                <li><a href="/terms">Terms &amp; Conditions</a></li>
+                <li><a href="/privacy#cookies">Data &amp; Security</a></li>
+                <li><span>Global Carrier Compliance</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="footer-bottom">
+          <span>© 2026 OrderGO Int'l Express. All rights reserved.</span>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;">
+            <a href="/privacy" style="color:var(--text-secondary);">Privacy Policy</a>
+            <a href="/terms" style="color:var(--text-secondary);">Terms &amp; Conditions</a>
+            <a href="/admin" style="color:var(--orange);font-weight:700;">Agent Portal</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- =========================================================
+       SIGNED-IN ACCOUNT VIEW (Home, Chat, Settings + Glassic Bottom Tab)
+       ========================================================= -->
+  <section id="account-shell" class="account-shell">
+    <div class="container" style="max-width: 580px;">
+      <div class="acct-top-bar">
+        <div class="acct-greeting">
+          <img id="acct-avatar-photo" src="assets/courier-parcel.png" alt="" class="acct-avatar-lg" style="object-fit:cover;display:none;" />
+          <div id="acct-avatar-lg" class="acct-avatar-lg">U</div>
+          <div>
+            <div id="acct-greeting-name" style="font-weight:800;font-size:1.05rem;">Hi, User</div>
+            <div id="acct-greeting-city" style="font-size:12px;color:var(--orange);font-weight:600;">Verified</div>
+          </div>
+        </div>
+        <button id="btn-back-public" type="button" class="btn-glass-login">Public View</button>
+      </div>
+
+      <!-- TAB 1: HOME (Real Fetched Shipments) -->
+      <div id="tab-home" class="acct-tab-panel active">
+        <form id="acct-track-lookup-form" style="display:flex;gap:8px;">
+          <input id="acct-search-input" type="text" class="track-input" style="flex:1;padding:11px 14px;border-radius:14px;background:var(--bg-card);border:1px solid var(--border-subtle);color:var(--text-primary);" placeholder="Enter tracking # to fetch live..." />
+          <button type="submit" class="btn-orange-signup" style="border-radius:14px;padding:0 16px;">Track</button>
+        </form>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
+          <h2 style="font-size:1.2rem;font-weight:800;">My Shipments</h2>
+          <button id="btn-refresh-my-orders" type="button" style="font-size:12px;color:var(--orange);font-weight:700;">Refresh</button>
+        </div>
+
+        <div id="acct-shipments-list" style="display:flex;flex-direction:column;gap:13px;"></div>
+      </div>
+
+      <!-- TAB 2: CHAT -->
+      <div id="tab-chat" class="acct-tab-panel">
+        <div class="settings-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div>
+              <h2 style="font-size:1.15rem;font-weight:800;">Customer Service Desk</h2>
+              <small style="color:var(--orange);font-weight:700;">Connected • Telegram &amp; customersupportordergo@gmail.com</small>
+            </div>
+            <span class="pulse-dot"></span>
+          </div>
+
+          <div class="form-field">
+            <label for="acct-chat-order-ref">Order ID (Optional)</label>
+            <input id="acct-chat-order-ref" type="text" placeholder="e.g. ORD-839204112" />
+          </div>
+
+          <div id="acct-chat-messages" class="chat-messages-box" style="height:290px;"></div>
+
+          <form id="acct-chat-form" class="chat-input-row">
+            <input id="acct-chat-input" type="text" placeholder="Message OrderGO Support..." autocomplete="off" />
+            <button type="submit" class="chat-send-btn" aria-label="Send">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>
+              </svg>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- TAB 3: SETTINGS -->
+      <div id="tab-settings" class="acct-tab-panel">
+        <div class="settings-card">
+          <h2 style="font-size:1.15rem;font-weight:800;">Account &amp; Theme Settings</h2>
+
+          <div class="addresses-grid" style="grid-template-columns:1fr;">
+            <div class="addr-col">
+              <small>Verified Member Email</small>
+              <strong id="settings-user-email">user@gmail.com</strong>
+              <p>Alerts sent from ordergointernationalexpress@gmail.com</p>
+            </div>
+          </div>
+
+          <button id="btn-open-onboarding-edit" type="button" class="btn-glass-login" style="padding:10px;border-radius:12px;">
+            Update Profile Picture &amp; Location
+          </button>
+
+          <div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+              <strong style="font-size:13px;">Glassic Theme Mode</strong>
+              <small id="device-time-label" style="color:var(--orange);font-weight:700;">Device Time</small>
+            </div>
+            <div class="theme-selector-grid">
+              <button type="button" class="theme-option-btn active" data-theme-choice="auto">Auto (Time)</button>
+              <button type="button" class="theme-option-btn" data-theme-choice="dark">Dark Glass</button>
+              <button type="button" class="theme-option-btn" data-theme-choice="light">Light Glass</button>
+            </div>
+          </div>
+
+          <button id="btn-acct-logout" type="button" class="btn-primary-full" style="background:#dc2626;box-shadow:none;">
+            Sign Out
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Glassic Bottom Tab Bar -->
+    <div class="bottom-tab-bar-wrap">
+      <div class="glass-surface bottom-tab-glass" data-radius="26" data-blur="14" data-distortion="-130">
+        <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+        <span class="glass-surface__sheen" aria-hidden="true"></span>
+        <span class="glass-surface__rim" aria-hidden="true"></span>
+        <div class="glass-surface__content">
+          <button type="button" class="bottom-tab-btn active" data-acct-tab="home">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>
+            </svg>
+            <span>Home</span>
+          </button>
+
+          <button type="button" class="bottom-tab-btn" data-acct-tab="chat">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+            <span>Chat</span>
+          </button>
+
+          <button type="button" class="bottom-tab-btn" data-acct-tab="settings">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+              <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+            <span>Settings</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FLOATING GLASSIC CHAT ICON (BOTTOM RIGHT) -->
+  <div class="floating-chat-wrap">
+    <span id="chat-unread-dot" class="chat-unread-dot" style="display:none;">0</span>
+    <button id="floating-chat-btn" type="button" class="glass-surface floating-chat-btn" data-radius="999" data-blur="11" data-distortion="-130" aria-label="Open Customer Service Chat">
+      <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+      <span class="glass-surface__sheen" aria-hidden="true"></span>
+      <span class="glass-surface__rim" aria-hidden="true"></span>
+      <span class="glass-surface__content">
+        <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/>
+        </svg>
+      </span>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       7-SECTION TRACKING & LARGE MAP CONTAINER DRAWER
+       ========================================================= -->
+  <div id="tracking-drawer" class="drawer-backdrop" role="dialog" aria-modal="true" aria-labelledby="drawer-order-id">
+    <div id="tracking-drawer-panel" class="tracking-drawer-panel">
+      <div class="drawer-handle"></div>
+
+      <!-- 1. SHIPMENT OVERVIEW -->
+      <div class="drawer-top-bar">
+        <div>
+          <small style="color:var(--orange);font-weight:800;font-size:10.5px;text-transform:uppercase;">Shipment Overview</small>
+          <div id="drawer-order-id" style="font-size:1.25rem;font-weight:800;">ORD-...</div>
+          <small id="drawer-placed-date" style="color:var(--text-muted);font-size:11.5px;display:block;">Shipped Date: —</small>
+          <small id="drawer-distance-badge" style="color:var(--orange);font-weight:700;font-size:11.5px;display:none;"></small>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span id="drawer-status-badge" class="status-badge status-badge--transit">—</span>
+          <button id="btn-close-drawer" type="button" class="modal-close-btn" aria-label="Close Drawer">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="drawer-issue-box" class="issue-alert-box" style="display:none;"></div>
+
+      <!-- Large Interactive Map -->
+      <div class="map-frame">
+        <div id="tracking-map"></div>
+        <div class="map-overlay-pill">
+          <span class="pulse-dot"></span>
+          <span id="map-live-label">Tracing Route</span>
+        </div>
+        <div id="map-eta-pill" class="map-eta-pill" style="display:none;"></div>
+        <button id="btn-map-sound" type="button" class="map-sound-btn active" aria-label="Toggle Radar Beep Sound">Ping: On</button>
+        <button id="btn-expand-map" type="button" class="map-expand-btn">Expand Map</button>
+      </div>
+
+      <!-- 2. SHIPMENT PROGRESS (5 Milestones) -->
+      <div class="dash-section-card">
+        <div class="dash-section-title">Shipment Progress</div>
+        <div id="drawer-stepper" class="stepper-track stepper-5">
+          <div class="stepper-line-bg"></div>
+          <div id="drawer-stepper-fill" class="stepper-line-fill" style="width:0%;"></div>
+          <div class="step-node"><span class="step-dot"></span><span class="step-label">Label Created</span></div>
+          <div class="step-node"><span class="step-dot"></span><span class="step-label">Received</span></div>
+          <div class="step-node"><span class="step-dot"></span><span class="step-label">In Transit</span></div>
+          <div class="step-node"><span class="step-dot"></span><span class="step-label">Out for Delivery</span></div>
+          <div class="step-node"><span class="step-dot"></span><span class="step-label">Delivered</span></div>
+        </div>
+      </div>
+
+      <!-- 3. ORIGIN & DESTINATION -->
+      <div class="dash-section-card">
+        <div class="dash-section-title">Origin &amp; Destination</div>
+        <div class="addresses-grid" style="background:transparent;border:none;padding:0;">
+          <div class="addr-col">
+            <small>Sender Origin</small>
+            <strong id="drawer-from-city">—</strong>
+            <p id="drawer-from-addr">—</p>
+          </div>
+          <div class="addr-col">
+            <small>Receiver Destination</small>
+            <strong id="drawer-to-city">—</strong>
+            <p id="drawer-to-addr">—</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. ESTIMATED DELIVERY DATE & 6. SHIPMENT DETAILS -->
+      <div class="dash-section-card">
+        <div class="dash-section-title">Estimated Delivery Date &amp; Time</div>
+        <div class="details-grid-3">
+          <div>
+            <small class="card-meta-lbl">Estimated Arrival</small>
+            <strong id="drawer-est-date" style="font-size:12px;color:var(--orange);display:block;">—</strong>
+            <span id="drawer-est-countdown" class="est-countdown-pill" style="display:none;"></span>
+          </div>
+          <div>
+            <small class="card-meta-lbl">Weight / Size</small>
+            <strong id="drawer-weight-dim" style="font-size:12px;">—</strong>
+          </div>
+          <div>
+            <small class="card-meta-lbl">Service Type</small>
+            <strong id="drawer-service-type" style="font-size:12px;">—</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- 5. DELIVERY INFORMATION -->
+      <div class="dash-section-card">
+        <div class="dash-section-title">Delivery Information</div>
+        <div class="partner-row" style="background:transparent;border:none;padding:0;">
+          <div class="partner-info">
+            <img id="drawer-partner-photo" src="assets/courier-parcel.png" alt="OrderGO Courier" class="partner-photo" />
+            <div>
+              <small style="color:var(--text-muted);font-size:11px;display:block;">Assigned Delivery Agent</small>
+              <strong id="drawer-partner-name" style="font-size:13.5px;">—</strong>
+            </div>
+          </div>
+          <div class="partner-actions">
+            <button id="drawer-chat-btn" type="button" class="icon-action-btn" aria-label="Chat Support">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            </button>
+            <button id="drawer-call-btn" type="button" class="icon-action-btn orange" aria-label="Call Courier">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 7. TRACKING HISTORY -->
+      <div class="dash-section-card">
+        <div class="dash-section-title">Tracking History</div>
+        <div id="drawer-timeline-list" class="timeline-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 1: LOGIN & SIGN UP (All Countries + Flags + Cities)
+       ========================================================= -->
+  <div id="auth-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="glass-surface modal-glass-card" data-radius="26" data-blur="14" data-distortion="-120">
+      <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+      <span class="glass-surface__sheen" aria-hidden="true"></span>
+      <span class="glass-surface__rim" aria-hidden="true"></span>
+      <div class="glass-surface__content">
+        <div class="modal-head">
+          <h3 id="auth-modal-title" style="font-size:1.12rem;font-weight:800;">OrderGO Account</h3>
+          <button type="button" class="modal-close-btn" data-close-modal aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" data-auth-tab="login">Login</button>
+          <button type="button" class="auth-tab" data-auth-tab="signup">Sign Up</button>
+        </div>
+
+        <form id="auth-form" class="form-stack" data-mode="login">
+          <div id="signup-extra-fields" class="form-stack" style="display:none;">
+            <div class="form-field">
+              <label for="auth-name">Full Name</label>
+              <input id="auth-name" type="text" placeholder="John Carter" />
+            </div>
+
+            <div class="form-field">
+              <label for="auth-country">Country</label>
+              <div class="country-select-row">
+                <img id="auth-country-flag" class="flag-preview" alt="" />
+                <select id="auth-country" style="flex:1;"></select>
+              </div>
+            </div>
+
+            <div class="form-field">
+              <label for="auth-city">City</label>
+              <select id="auth-city"></select>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label for="auth-email">Email Address</label>
+            <input id="auth-email" type="email" required placeholder="you@gmail.com" />
+          </div>
+          <div class="form-field">
+            <label for="auth-password">Password</label>
+            <input id="auth-password" type="password" required placeholder="••••••••" />
+          </div>
+          <button id="auth-submit-btn" type="submit" class="btn-primary-full">Sign In to OrderGO</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: EMAIL VERIFICATION (Code Sent ONLY to Gmail)
+       ========================================================= -->
+  <div id="verify-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="verify-modal-title">
+    <div class="glass-surface modal-glass-card" data-radius="26" data-blur="14" data-distortion="-120">
+      <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+      <span class="glass-surface__sheen" aria-hidden="true"></span>
+      <span class="glass-surface__rim" aria-hidden="true"></span>
+      <div class="glass-surface__content">
+        <div class="modal-head">
+          <h3 id="verify-modal-title" style="font-size:1.12rem;font-weight:800;">Check Your Email</h3>
+          <button type="button" class="modal-close-btn" data-close-modal aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div class="verify-info-banner">
+          A 7-character verification code (e.g. <strong>EY263NM</strong>) was sent from <strong>ordergointernationalexpress@gmail.com</strong> to <strong id="verify-target-email">you@gmail.com</strong>.
+        </div>
+
+        <form id="verify-form" class="form-stack">
+          <div class="form-field">
+            <label for="verify-code-input">Enter 7-Character Code from Inbox (e.g. EY263NM)</label>
+            <input id="verify-code-input" type="text" maxlength="7" required placeholder="•••••••" class="verify-code-input" />
+          </div>
+          <button type="submit" class="btn-primary-full">Verify Email &amp; Continue</button>
+          <button id="btn-resend-code" type="button" class="btn-glass-login" style="width:100%;padding:10px;">Resend Code</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3: GLASSIC PROFILE PICTURE ONBOARDING
+       ========================================================= -->
+  <div id="onboarding-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="onboard-title">
+    <div class="glass-surface modal-glass-card" data-radius="26" data-blur="14" data-distortion="-120">
+      <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+      <span class="glass-surface__sheen" aria-hidden="true"></span>
+      <span class="glass-surface__rim" aria-hidden="true"></span>
+      <div class="glass-surface__content">
+        <div class="modal-head">
+          <h3 id="onboard-title" style="font-size:1.12rem;font-weight:800;">Complete Your Profile</h3>
+          <button type="button" class="modal-close-btn" data-close-modal aria-label="Skip">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <p style="font-size:12.5px;color:var(--text-secondary);text-align:center;">
+          Upload a profile picture so our couriers and support desk recognize your OrderGO account.
+        </p>
+
+        <div class="onboard-avatar-ring">
+          <div id="onboard-avatar-placeholder" class="onboard-avatar-img" style="display:grid;place-items:center;color:var(--orange);">
+            <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+            </svg>
+          </div>
+          <img id="onboard-avatar-preview" src="" alt="Profile Preview" class="onboard-avatar-img" style="display:none;" />
+        </div>
+
+        <form id="onboarding-form" class="form-stack">
+          <div class="form-field">
+            <label for="onboard-file-input">Choose Profile Photo</label>
+            <input id="onboard-file-input" type="file" accept="image/*" />
+          </div>
+          <button type="submit" class="btn-primary-full">Save Profile &amp; Enter Account</button>
+          <button id="btn-skip-onboarding" type="button" class="btn-glass-login" style="width:100%;padding:10px;">Skip for Now</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 4: LIVE SUPPORT CHAT (Signed-In Users Only)
+       ========================================================= -->
+  <div id="chat-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="chat-modal-title">
+    <div class="glass-surface modal-glass-card" data-radius="26" data-blur="14" data-distortion="-120">
+      <svg class="glass-surface__filter" xmlns="http://www.w3.org/2000/svg"></svg>
+      <span class="glass-surface__sheen" aria-hidden="true"></span>
+      <span class="glass-surface__rim" aria-hidden="true"></span>
+      <div class="glass-surface__content">
+        <div class="modal-head">
+          <div>
+            <h3 id="chat-modal-title" style="font-size:1.1rem;font-weight:800;">OrderGO Live Support</h3>
+            <small style="color:var(--orange);font-weight:700;">Telegram + Gmail Synced • <span id="chat-active-order-tag">General</span></small>
+          </div>
+          <button type="button" class="modal-close-btn" data-close-modal aria-label="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <div id="chat-messages-box" class="chat-messages-box"></div>
+
+        <form id="chat-form" class="chat-input-row">
+          <input id="chat-message-input" type="text" placeholder="Type your support message..." autocomplete="off" />
+          <button type="submit" class="chat-send-btn" aria-label="Send">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+              <path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="countries-helper.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
