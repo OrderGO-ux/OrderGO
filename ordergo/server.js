@@ -13,12 +13,22 @@ const PORT = process.env.PORT || 3000;
 const JWT_SECRET = process.env.JWT_SECRET || 'ordergo-dev-secret-change-in-railway';
 const ADMIN_ACCESS_KEY = process.env.ADMIN_ACCESS_KEY || 'OrderGO-Admin-2026';
 
+app.set('trust proxy', 1);
 app.use(cors());
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
+  const proto = (req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const host = (req.headers.host || '').split(':')[0];
+  if (proto === 'http' && host && host !== 'localhost' && host !== '127.0.0.1' && req.path !== '/health') {
+    return res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
+  }
   res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   next();
+});
+app.get('/robots.txt', (_req, res) => {
+  res.type('text/plain').send('User-agent: *\nDisallow: /admin\nDisallow: /agent\nDisallow: /api/\nAllow: /\n');
 });
 app.use(express.json({ limit: '8mb' }));
 app.use(express.static(path.join(__dirname)));
